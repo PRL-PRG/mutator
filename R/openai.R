@@ -363,20 +363,20 @@ call_openai_api <- function(prompt, config, max_attempts = 8L) {
                     openai_sleep(2^network_errors)
                     next
                 }
-                code <- httr::status_code(response)
+                code <- response$status_code
                 if (!(code %in% c(429L, 502L, 503L, 504L)) || attempt == max_attempts) {
                     break
                 }
                 openai_sleep(retry_delay(response, attempt))
             }
             if (code == 200) {
-                return(httr::content(response, as = "parsed", type = "application/json"))
+                return(http_response_json(response))
             }
             # Keep the response body, not just the status reason: providers put
             # the actionable detail there (e.g. "Invalid model name passed in
             # model=qwen-3.5"). Trim so one bad batch cannot flood the console.
             body <- tryCatch(
-                httr::content(response, "text", encoding = "UTF-8"),
+                http_response_text(response),
                 error = function(e) ""
             )
             body <- gsub("\\s+", " ", trimws(as.character(body)))
@@ -392,18 +392,46 @@ call_openai_api <- function(prompt, config, max_attempts = 8L) {
 # nocov end
 
 post_chat_completion <- function(url, api_key, json_body) {
-    httr::POST( # nocov
-        url = url,
-        httr::add_headers(
-            "Content-Type" = "application/json",
-            "Authorization" = paste("Bearer", api_key)
-        ),
-        # A reasoning model sends nothing until its answer is ready; curl's
-        # default aborts after 600 s without data.
-        httr::config(low_speed_time = 1800L),
-        body = json_body,
-        encode = "json"
+    # A reasoning model sends nothing until its answer is ready; the curl
+    # package's default aborts after 600 s without data.
+    http_request(url, api_key, body = json_body, low_speed_time = 1800L) # nocov
+}
+
+# Minimal HTTP client on top of the curl package. Sends a GET, or a POST of the
+# JSON `body` when one is given, with a bearer token. Returns
+# list(status_code, headers = <named list, lower-case names>, content = <raw>).
+# Transport failures (DNS, refused connection, timeout) are thrown as errors.
+http_request <- function(url, api_key, body = NULL, timeout = NULL,
+                         low_speed_time = NULL) {
+    handle <- curl::new_handle()
+    headers <- list(Authorization = paste("Bearer", api_key))
+    if (!is.null(body)) {
+        headers[["Content-Type"]] <- "application/json"
+        curl::handle_setopt(handle, post = TRUE, postfields = as.character(body))
+    }
+    if (!is.null(timeout)) curl::handle_setopt(handle, timeout = timeout)
+    if (!is.null(low_speed_time)) {
+        curl::handle_setopt(handle, low_speed_time = low_speed_time)
+    }
+    do.call(curl::handle_setheaders, c(list(handle), headers))
+    res <- curl::curl_fetch_memory(url, handle = handle)
+    list(
+        status_code = res$status_code,
+        headers = curl::parse_headers_list(res$headers),
+        content = res$content
     )
+}
+
+http_response_text <- function(response) {
+    text <- rawToChar(response$content)
+    Encoding(text) <- "UTF-8"
+    text
+}
+
+# Same parsing as httr::content(as = "parsed") for JSON: nested lists, no
+# simplification to vectors or data frames.
+http_response_json <- function(response) {
+    jsonlite::fromJSON(http_response_text(response), simplifyVector = FALSE)
 }
 
 openai_sleep <- function(seconds) Sys.sleep(seconds) # nocov
@@ -413,7 +441,7 @@ openai_sleep <- function(seconds) Sys.sleep(seconds) # nocov
 # jitter so parallel clients do not retry in lockstep. The jitter does not use
 # the RNG, to leave the caller's random state (and seeded sampling) untouched.
 retry_delay <- function(response, attempt) {
-    after <- suppressWarnings(as.numeric(httr::headers(response)[["retry-after"]]))
+    after <- suppressWarnings(as.numeric(response$headers[["retry-after"]]))
     base <- if (length(after) == 1L && !is.na(after) && after >= 0) {
         min(after, 60)
     } else {
@@ -600,15 +628,13 @@ query_api_parallel_limit <- function(config) {
             }
             # Admin routes live at the server root, not under /v1.
             root <- sub("/v1/?$", "", sub("/+$", "", base))
-            resp <- httr::GET(
-                paste0(root, "/key/info"),
-                httr::add_headers(Authorization = paste("Bearer", config$api_key)),
-                httr::timeout(5)
+            resp <- http_request(
+                paste0(root, "/key/info"), config$api_key, timeout = 5
             )
-            if (httr::status_code(resp) != 200) {
+            if (resp$status_code != 200) {
                 return(NA_integer_)
             }
-            parsed <- httr::content(resp, as = "parsed", type = "application/json")
+            parsed <- http_response_json(resp)
             lim <- parsed$info$max_parallel_requests
             if (is.null(lim)) {
                 return(NA_integer_)

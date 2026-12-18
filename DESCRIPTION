@@ -18,15 +18,15 @@ Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Imports:
     jsonlite,
-    httr,
+    curl,
     pkgload,
     testthat,
     future,
     furrr,
     callr,
-    covr,
     R6
 Suggests:
+    covr,
     xml2,
     pkgbuild,
     cli,

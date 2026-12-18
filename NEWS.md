@@ -1,5 +1,12 @@
 # mutator (development version)
 
+- Fewer hard dependencies:
+  - covr moved from Imports to Suggests. Coverage-guided test selection
+    (still on by default) needs it; without it, mutator prints a message and
+    runs the full test suite for every mutant.
+  - The OpenAI-compatible API is now called through curl directly instead of
+    httr.
+
 # mutator 0.3.1
 
 - Coverage-guided runs of tinytest packages and the `"per_file"` coverage

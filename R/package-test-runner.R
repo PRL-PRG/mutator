@@ -33,6 +33,8 @@ package_test_result <- function(passed, failure = NULL) {
   structure(isTRUE(passed), failure = failure)
 }
 
+covr_available <- function() requireNamespace("covr", quietly = TRUE)
+
 prepare_package_test_context <- function(pkg_dir, strategy, cran, fail_fast,
                                          full_log, coverage_guided) {
   test_strategy <- resolve_package_test_strategy(pkg_dir, strategy)
@@ -54,8 +56,19 @@ prepare_package_test_context <- function(pkg_dir, strategy, cran, fail_fast,
     ), call. = FALSE)
     coverage_guided <- FALSE
   }
+  # covr is only suggested: coverage guidance is on by default, so without covr
+  # fall back to the full suite with a note rather than failing or warning.
+  if (isTRUE(coverage_guided) && !covr_available()) {
+    message(
+      "Coverage-guided test selection needs the 'covr' package, which is not ",
+      "installed; running the full test suite for every mutant instead. ",
+      "Install covr to speed this up, or pass coverage_guided = FALSE to ",
+      "silence this message."
+    )
+    coverage_guided <- FALSE
+  }
 
-  template <- if (isTRUE(framework$needs_install)) {
+  template <-if (isTRUE(framework$needs_install)) {
     build_installed_template(pkg_dir)
   } else {
     list(lib = NULL, pkg_name = NULL, has_libs = FALSE)

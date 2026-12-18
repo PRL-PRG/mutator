@@ -15,10 +15,12 @@ test_that("returns NA when no base_url is configured", {
 
 test_that("returns the limit reported by a 200 response", {
   testthat::local_mocked_bindings(
-    GET = function(...) structure(list(), class = "response"),
-    status_code = function(resp) 200L,
-    content = function(resp, ...) list(info = list(max_parallel_requests = 8)),
-    .package = "httr"
+    http_request = function(...) list(
+      status_code = 200L,
+      headers = list(),
+      content = charToRaw('{"info":{"max_parallel_requests":8}}')
+    ),
+    .package = "mutator"
   )
   expect_identical(
     query_api_parallel_limit(list(base_url = "http://proxy/v1", api_key = "k")),
@@ -28,10 +30,12 @@ test_that("returns the limit reported by a 200 response", {
 
 test_that("returns NA on a non-200 response", {
   testthat::local_mocked_bindings(
-    GET = function(...) structure(list(), class = "response"),
-    status_code = function(resp) 403L,
-    content = function(resp, ...) stop("should not be reached"),
-    .package = "httr"
+    http_request = function(...) list(
+      status_code = 403L,
+      headers = list(),
+      content = charToRaw('not json')
+    ),
+    .package = "mutator"
   )
   expect_identical(
     query_api_parallel_limit(list(base_url = "http://proxy/v1", api_key = "k")),
@@ -41,10 +45,12 @@ test_that("returns NA on a non-200 response", {
 
 test_that("returns NA when the response omits max_parallel_requests", {
   testthat::local_mocked_bindings(
-    GET = function(...) structure(list(), class = "response"),
-    status_code = function(resp) 200L,
-    content = function(resp, ...) list(info = list()),
-    .package = "httr"
+    http_request = function(...) list(
+      status_code = 200L,
+      headers = list(),
+      content = charToRaw('{"info":{}}')
+    ),
+    .package = "mutator"
   )
   expect_identical(
     query_api_parallel_limit(list(base_url = "http://proxy/v1", api_key = "k")),
@@ -54,10 +60,12 @@ test_that("returns NA when the response omits max_parallel_requests", {
 
 test_that("returns NA when the reported limit is not a positive integer", {
   testthat::local_mocked_bindings(
-    GET = function(...) structure(list(), class = "response"),
-    status_code = function(resp) 200L,
-    content = function(resp, ...) list(info = list(max_parallel_requests = 0)),
-    .package = "httr"
+    http_request = function(...) list(
+      status_code = 200L,
+      headers = list(),
+      content = charToRaw('{"info":{"max_parallel_requests":0}}')
+    ),
+    .package = "mutator"
   )
   expect_identical(
     query_api_parallel_limit(list(base_url = "http://proxy/v1", api_key = "k")),
@@ -67,8 +75,8 @@ test_that("returns NA when the reported limit is not a positive integer", {
 
 test_that("never throws: a transport error becomes NA", {
   testthat::local_mocked_bindings(
-    GET = function(...) stop("connection refused"),
-    .package = "httr"
+    http_request = function(...) stop("connection refused"),
+    .package = "mutator"
   )
   expect_identical(
     query_api_parallel_limit(list(base_url = "http://proxy/v1", api_key = "k")),

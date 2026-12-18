@@ -272,3 +272,26 @@ test_that("run_one_package_mutant maps outcomes, timeouts, and pre-decided plans
     run_package_tests = function(...) stop("should not run"), .package = "mutator")
   expect_identical(run(list(m = list(action = "survived"))), "SURVIVED")
 })
+
+test_that("coverage guidance falls back to the full suite without covr", {
+  testthat::local_mocked_bindings(
+    covr_available = function() FALSE,
+    resolve_package_test_strategy = function(pkg_dir, strategy) "testthat",
+    extract_harness_test_args = function(path) list(),
+    .package = "mutator"
+  )
+  expect_message(
+    ctx <- prepare_package_test_context(
+      pkg_dir = tempfile(), strategy = "auto", cran = TRUE, fail_fast = TRUE,
+      full_log = FALSE, coverage_guided = TRUE
+    ),
+    "needs the 'covr' package"
+  )
+  expect_false(ctx$coverage_guided)
+
+  # coverage_guided = FALSE stays silent.
+  expect_no_message(prepare_package_test_context(
+    pkg_dir = tempfile(), strategy = "auto", cran = TRUE, fail_fast = TRUE,
+    full_log = FALSE, coverage_guided = FALSE
+  ))
+})
