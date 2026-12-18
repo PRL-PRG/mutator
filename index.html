@@ -459,7 +459,7 @@
 <li>
 <strong>covr</strong> (optional): For coverage-guided test selection (<code>coverage_guided = TRUE</code>); without it, every mutant runs the full suite</li>
 <li>
-<strong>future</strong> and <strong>furrr</strong>: For parallel execution</li>
+<strong>parallel</strong> (part of R): For parallel execution</li>
 <li>
 <strong>callr</strong>: For subprocess test execution and hard timeouts</li>
 <li>
@@ -471,7 +471,7 @@
 <li>
 <strong>pkgbuild</strong>: For building package copies for mutation testing</li>
 <li>
-<strong>pbmcapply</strong>: For progress bars in parallel execution</li>
+<strong>pbmcapply</strong> and <strong>pbapply</strong> (optional): For progress bars while mutants run (pbmcapply with forked workers, pbapply with <code>cores = 1</code>)</li>
 <li>
 <strong>imputesrcref</strong>: For precise mutant source ranges (optional)</li>
 </ul>

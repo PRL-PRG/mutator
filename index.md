@@ -295,13 +295,15 @@ mutator depends on:
   - **covr** (optional): For coverage-guided test selection
     (`coverage_guided = TRUE`); without it, every mutant runs the full
     suite
-  - **future** and **furrr**: For parallel execution
+  - **parallel** (part of R): For parallel execution
   - **callr**: For subprocess test execution and hard timeouts
   - **R6**: For the `per_file` coverage backend reporter
   - **curl** and **jsonlite**: For OpenAI API integration
   - **cli**: For progress bars and user feedback
   - **pkgbuild**: For building package copies for mutation testing
-  - **pbmcapply**: For progress bars in parallel execution
+  - **pbmcapply** and **pbapply** (optional): For progress bars while
+    mutants run (pbmcapply with forked workers, pbapply with
+    `cores = 1`)
   - **imputesrcref**: For precise mutant source ranges (optional)
 - **LinkingTo**: `testthat` (for Catch2 C++ test headers)
 - **C++17**: For native mutation engine implementation
