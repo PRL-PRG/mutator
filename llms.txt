@@ -292,12 +292,13 @@ mutator depends on:
   - **testthat**: For test execution
   - **xml2**: For running C++ tests through
     [`testthat::run_cpp_tests()`](https://testthat.r-lib.org/reference/run_cpp_tests.html)
-  - **covr**: For coverage-guided test selection
-    (`coverage_guided = TRUE`)
+  - **covr** (optional): For coverage-guided test selection
+    (`coverage_guided = TRUE`); without it, every mutant runs the full
+    suite
   - **future** and **furrr**: For parallel execution
   - **callr**: For subprocess test execution and hard timeouts
   - **R6**: For the `per_file` coverage backend reporter
-  - **httr** and **jsonlite**: For OpenAI API integration
+  - **curl** and **jsonlite**: For OpenAI API integration
   - **cli**: For progress bars and user feedback
   - **pkgbuild**: For building package copies for mutation testing
   - **pbmcapply**: For progress bars in parallel execution

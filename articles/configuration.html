@@ -424,9 +424,10 @@ any test fails), so the suite is not run twice. Selection is at the
 <strong>test-file</strong> level, as testthat filters tests by file, and
 assumes the suite deterministically exercises the code, so it changes
 <em>which</em> tests run without changing a mutant’s verdict.</p>
-<p>Requires the <code>covr</code> package. Coverage attribution (and
-therefore speed-up) depends on the backend
-(<code>coverage_backend</code>):</p>
+<p>Requires the <code>covr</code> package, which mutator only suggests:
+if it is not installed, mutator says so and runs the full suite for
+every mutant. Coverage attribution (and therefore speed-up) depends on
+the backend (<code>coverage_backend</code>):</p>
 <ul>
 <li><p><strong><code>"record_tests"</code></strong> (default) uses
 covr’s <code>record_tests</code> in a single run and relies only on

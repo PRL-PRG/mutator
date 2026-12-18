@@ -394,8 +394,10 @@ level, as testthat filters tests by file, and assumes the suite
 deterministically exercises the code, so it changes *which* tests run
 without changing a mutant’s verdict.
 
-Requires the `covr` package. Coverage attribution (and therefore
-speed-up) depends on the backend (`coverage_backend`):
+Requires the `covr` package, which mutator only suggests: if it is not
+installed, mutator says so and runs the full suite for every mutant.
+Coverage attribution (and therefore speed-up) depends on the backend
+(`coverage_backend`):
 
 - **`"record_tests"`** (default) uses covr’s `record_tests` in a single
   run and relies only on covr’s public output. Its limitation: covr

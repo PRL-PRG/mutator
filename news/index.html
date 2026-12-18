@@ -40,9 +40,13 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="development version" id="mutator-development-version">mutator (development version)<a class="anchor" aria-label="anchor" href="#mutator-development-version"></a></h2>
-</div>
+<ul><li>Fewer hard dependencies:
+<ul><li>covr moved from Imports to Suggests. Coverage-guided test selection (still on by default) needs it; without it, mutator prints a message and runs the full test suite for every mutant.</li>
+<li>The OpenAI-compatible API is now called through curl directly instead of httr.</li>
+</ul></li>
+</ul></div>
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="0.3.1" id="mutator-031">mutator 0.3.1<a class="anchor" aria-label="anchor" href="#mutator-031"></a></h2>
+<h2 class="pkg-version" data-toc-text="0.3.1" id="mutator-031">mutator 0.3.1<a class="anchor" aria-label="anchor" href="#mutator-031"></a></h2><p class="text-muted">CRAN release: 2026-11-17</p>
 <ul><li>Coverage-guided runs of tinytest packages and the <code>"per_file"</code> coverage backend work with covr 4.0.0, which counts evaluated expressions in C and keeps the counts there until they are read. They use covr’s new <code>current_coverage()</code> when it is available, rather than reading covr’s internal counters.</li>
 </ul></div>
     <div class="section level2">
