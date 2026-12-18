@@ -1,7 +1,5 @@
 test_that("mutate_package fails fast when baseline tests fail", {
   skip_if_not_installed("pkgload")
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
 
   temp_dir <- tempfile()
   dir.create(temp_dir)
@@ -38,8 +36,6 @@ License: MIT", pkg_name), file.path(pkg_dir, "DESCRIPTION"))
 
 test_that("mutate_package supports non-testthat packages via installed tests fallback", {
   skip_if_not_installed("pkgload")
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
 
   temp_dir <- tempfile()
   dir.create(temp_dir)
@@ -76,8 +72,6 @@ License: MIT", pkg_name), file.path(pkg_dir, "DESCRIPTION"))
 
 test_that("installed strategy reuses one compiled build across mutants (--no-libs)", {
   skip_if_not_installed("pkgload")
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
   skip_if_not_installed("pkgbuild")
   # Needs a C toolchain: this exercises the compile-once template + per-mutant
   # --no-libs install + libs/ restore path, which only engages for packages with
@@ -137,7 +131,6 @@ License: MIT", pkg_name), file.path(pkg_dir, "DESCRIPTION"))
 
 test_that("coverage_guided warns and falls back under the installed-tests strategy", {
   skip_if_not_installed("pkgload")
-  skip_if_not_installed("furrr")
 
   temp_dir <- tempfile()
   dir.create(temp_dir)
@@ -174,8 +167,6 @@ License: MIT", pkg_name), file.path(pkg_dir, "DESCRIPTION"))
 
 test_that("mutate_package fails fast for fallback strategy when baseline tests fail", {
   skip_if_not_installed("pkgload")
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
 
   temp_dir <- tempfile()
   dir.create(temp_dir)
@@ -214,8 +205,6 @@ License: MIT", pkg_name), file.path(pkg_dir, "DESCRIPTION"))
 test_that("cran mode controls skip_on_cran via NOT_CRAN", {
   skip_if_not_installed("pkgload")
   skip_if_not_installed("callr")
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
 
   temp_dir <- tempfile()
   dir.create(temp_dir)
@@ -261,8 +250,6 @@ test_that("cran mode controls skip_on_cran via NOT_CRAN", {
 test_that("testthat strategy honors the tests/testthat.R harness filter", {
   skip_if_not_installed("pkgload")
   skip_if_not_installed("callr")
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
 
   temp_dir <- tempfile()
   dir.create(temp_dir)
@@ -309,8 +296,6 @@ test_that("testthat strategy honors the tests/testthat.R harness filter", {
 test_that("fail_fast stops the suite at the first failing test but keeps the verdict", {
   skip_if_not_installed("pkgload")
   skip_if_not_installed("callr")
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
 
   temp_dir <- tempfile()
   dir.create(temp_dir)

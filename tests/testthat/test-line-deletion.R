@@ -1,5 +1,4 @@
 test_that("max_line_deletions is off by default and adds line-deletion mutants when set", {
-  skip_if_not_installed("furrr")
 
   temp_dir <- tempfile()
   dir.create(temp_dir)
@@ -16,13 +15,8 @@ test_that("max_line_deletions is off by default and adds line-deletion mutants w
     run_package_baseline = function(...) list(elapsed = 1, coverage_map = NULL)
   )
   local_mocked_bindings(
-    future_map = function(.x, .f, ...) {
-      out <- lapply(.x, function(...) TRUE)
-      names(out) <- names(.x)
-      out
-    },
-    furrr_options = function(...) NULL,
-    .package = "furrr"
+    map_mutants = function(ids, fun, workers) lapply(ids, function(...) TRUE),
+    .package = "mutator"
   )
 
   count_line_dels <- function(result) {

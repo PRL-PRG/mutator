@@ -18,17 +18,8 @@ test_that("mutate_package handles empty test results as killed mutants", {
         .package = "mutator"
     )
     testthat::local_mocked_bindings(
-        future_map = function(.x, .f, ...) {
-            out <- lapply(.x, function(...) list())
-            names(out) <- names(.x)
-            out
-        },
-        furrr_options = function(...) NULL,
-        .package = "furrr"
-    )
-    testthat::local_mocked_bindings(
-        plan = function(...) NULL,
-        .package = "future"
+        map_mutants = function(ids, fun, workers) lapply(ids, function(...) list()),
+        .package = "mutator"
     )
 
     result <- mutate_package(
@@ -43,58 +34,37 @@ test_that("mutate_package handles empty test results as killed mutants", {
     expect_true(all(vapply(result$test_results, function(x) identical(x, "KILLED"), logical(1))))
 })
 
-test_that("mutate_package restores previous future plan on errors", {
-    mutate_package <- resolve_mutator_fn("mutate_package")
+test_that("map_mutants runs in this session or on a PSOCK cluster", {
+    # A function that does not refer to mutator, so cluster workers need not
+    # load it.
+    fun <- function(id) paste0(id, ":", Sys.getpid())
+    environment(fun) <- globalenv()
+    ids <- c("a", "b", "c")
 
-    pkg_info <- create_test_package("testMutatorFuturePlanRestore")
-    on.exit(cleanup_test_package(pkg_info), add = TRUE)
+    seq_res <- map_mutants(ids, fun, workers = 1)
+    expect_identical(unlist(seq_res), paste0(ids, ":", Sys.getpid()))
 
-    mutation_dir <- tempfile("mutations_future_plan_")
-    dir.create(mutation_dir, recursive = TRUE)
-    on.exit(unlink(mutation_dir, recursive = TRUE), add = TRUE)
+    testthat::local_mocked_bindings(supports_multicore = function() FALSE)
+    cl_res <- unlist(map_mutants(ids, fun, workers = 2))
+    expect_identical(sub(":.*", "", cl_res), ids)
+    # Ran in worker processes, not here.
+    expect_false(any(endsWith(cl_res, paste0(":", Sys.getpid()))))
+})
 
-    mut_path <- file.path(mutation_dir, "my_abs.R_001.R")
-    writeLines("my_abs <- function(x) x", mut_path)
-
-    plan_calls <- list()
-    testthat::local_mocked_bindings(
-        mutate_file = function(...) {
-            list(list(path = mut_path, info = "mock mutation"))
-        },
-        .package = "mutator"
-    )
-    testthat::local_mocked_bindings(
-        future_map = function(...) {
-            stop("future_map failed")
-        },
-        furrr_options = function(...) {
-            list(...)
-        },
-        .package = "furrr"
-    )
-    testthat::local_mocked_bindings(
-        plan = function(...) {
-            args <- list(...)
-            plan_calls[[length(plan_calls) + 1]] <<- args
-            if (length(args) == 0) "previous-plan" else invisible(NULL)
-        },
-        .package = "future"
-    )
-
-    expect_error(
-        mutate_package(
-            pkg_dir = pkg_info$pkg_dir,
-            cores = 1,
-            mutation_dir = mutation_dir
-        ),
-        "future_map failed"
-    )
-
-    expect_true(any(vapply(
-        plan_calls,
-        function(args) length(args) == 1 && identical(args[[1]], "previous-plan"),
-        logical(1)
-    )))
+test_that("supports_multicore follows the platform and the RStudio console", {
+    skip_on_os("windows")
+    old <- Sys.getenv(c("RSTUDIO", "RSTUDIO_TERM"), unset = NA)
+    on.exit({
+        for (v in names(old)) {
+            if (is.na(old[[v]])) Sys.unsetenv(v) else do.call(Sys.setenv, as.list(old[v]))
+        }
+    }, add = TRUE)
+    Sys.unsetenv(c("RSTUDIO", "RSTUDIO_TERM"))
+    expect_true(supports_multicore())
+    Sys.setenv(RSTUDIO = "1")
+    expect_false(supports_multicore())
+    Sys.setenv(RSTUDIO_TERM = "xterm")
+    expect_true(supports_multicore())
 })
 
 test_that("extract_harness_test_args mirrors the testthat.R harness", {

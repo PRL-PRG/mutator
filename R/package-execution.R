@@ -130,7 +130,7 @@ analyze_package_mutant_equivalence <- function(mutants, enabled, config_dir,
     eq_workers <- min(eq_workers, as.integer(max_requests))
   }
 
-  if (eq_workers > 1 && future::supportsMulticore()) {
+  if (eq_workers > 1 && supports_multicore()) {
     map_chunks <- if (requireNamespace("pbmcapply", quietly = TRUE)) {
       pbmcapply::pbmclapply
     } else {
@@ -266,68 +266,63 @@ execute_package_mutants <- function(mutants, test_plan, test_context,
     length(mutant_ids), if (length(mutant_ids) == 1L) "" else "s"
   ))
 
-  if (workers > 1 && future::supportsMulticore()) {
-    map_mutants <- if (requireNamespace("pbmcapply", quietly = TRUE)) {
-      pbmcapply::pbmclapply
-    } else {
-      parallel::mclapply
-    }
-    results <- map_mutants(
-      mutant_ids,
-      run_one,
-      mc.cores = workers,
-      mc.preschedule = FALSE
-    )
-    names(results) <- mutant_ids
-    results <- vapply(
-      results,
-      function(result) {
-        if (inherits(result, "try-error")) "KILLED" else as.character(result)[1]
-      },
-      character(1)
-    )
-  } else {
-    old_plan <- future::plan()
-    on.exit(future::plan(old_plan), add = TRUE)
-    if (workers > 1) {
-      future::plan(future::multisession, workers = workers)
-    } else {
-      future::plan(future::sequential)
-    }
-    results <- furrr::future_map(
-      mutant_ids,
-      run_one,
-      .progress = TRUE,
-      .options = furrr::furrr_options(
-        seed = TRUE,
-        globals = list(
-          run_one = run_one,
-          run_one_package_mutant = run_one_package_mutant,
-          run_package_tests = run_package_tests,
-          run_dev_tests_subprocess = run_dev_tests_subprocess,
-          run_testthat_package_tests = run_testthat_package_tests,
-          run_tinytest_package_tests = run_tinytest_package_tests,
-          package_test_result = package_test_result,
-          install_and_run_mutant = install_and_run_mutant,
-          run_installed_pkg_tests = run_installed_pkg_tests,
-          run_tinytest_installed_package_tests = run_tinytest_installed_package_tests,
-          test_framework = test_framework,
-          test_framework_registry = test_framework_registry,
-          pkg_dir_list = pkg_dir_list,
-          test_plan = test_plan,
-          test_context = test_context,
-          timeout_seconds = timeout_seconds,
-          # Retain this globals name for compatibility with orchestration tests
-          # and tooling that inspects the configured future worker timeout.
-          effective_timeout_seconds = timeout_seconds
-        )
-      )
-    )
-    names(results) <- mutant_ids
-  }
+  results <- map_mutants(mutant_ids, run_one, workers)
+  names(results) <- mutant_ids
 
   list(
     results = results,
     elapsed = as.numeric(Sys.time() - started, units = "secs")
   )
+}
+
+# TRUE where forked workers (parallel::mclapply) can be used: Unix-alikes, except
+# the RStudio console, where forking is unsafe. The same rule as
+# parallelly::supportsMulticore(), without the dependency.
+supports_multicore <- function() {
+  if (.Platform$OS.type != "unix") {
+    return(FALSE)
+  }
+  in_rstudio_console <- identical(Sys.getenv("RSTUDIO"), "1") &&
+    !nzchar(Sys.getenv("RSTUDIO_TERM"))
+  !in_rstudio_console
+}
+
+# Applies `fun` to each mutant id with `workers` processes: forked workers where
+# supported, else a PSOCK cluster (Windows, RStudio console), and in this session
+# for a single worker. A forked worker that errors or dies yields "KILLED"; on
+# the other paths, errors propagate. Progress bar: pbmcapply for forked workers,
+# pbapply for a single worker, none on a cluster: pbapply runs a cluster in
+# rounds of `workers` mutants, each waiting for its slowest mutant, which made
+# runs with uneven mutant durations up to twice as slow.
+map_mutants <- function(ids, fun, workers) {
+  if (workers > 1 && supports_multicore()) {
+    map <- if (requireNamespace("pbmcapply", quietly = TRUE)) {
+      pbmcapply::pbmclapply
+    } else {
+      parallel::mclapply
+    }
+    results <- map(ids, fun, mc.cores = workers, mc.preschedule = FALSE)
+    return(lapply(results, function(result) {
+      if (inherits(result, "try-error")) "KILLED" else as.character(result)[1]
+    }))
+  }
+
+  cl <- NULL
+  if (workers > 1) {
+    cl <- parallel::makePSOCKcluster(workers)
+    on.exit(parallel::stopCluster(cl), add = TRUE)
+    # `fun` refers to mutator's namespace, which each worker loads when it
+    # receives `fun`: give the workers this session's library paths so they find
+    # the same mutator.
+    parallel::clusterCall(cl, function(paths) invisible(.libPaths(paths)), .libPaths())
+    parallel::clusterSetRNGStream(cl)
+  }
+  if (!is.null(cl)) {
+    # One mutant at a time, so a slow mutant does not hold back a batch.
+    parallel::parLapplyLB(cl, ids, fun, chunk.size = 1L)
+  } else if (requireNamespace("pbapply", quietly = TRUE)) {
+    pbapply::pblapply(ids, fun)
+  } else {
+    lapply(ids, fun)
+  }
 }

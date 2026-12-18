@@ -21,8 +21,6 @@ Imports:
     curl,
     pkgload,
     testthat,
-    future,
-    furrr,
     callr,
     R6
 Suggests:
@@ -31,6 +29,7 @@ Suggests:
     pkgbuild,
     cli,
     pbmcapply,
+    pbapply,
     knitr,
     rmarkdown,
     tinytest

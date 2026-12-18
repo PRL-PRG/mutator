@@ -155,7 +155,7 @@ identify_equivalent_mutants <- function(src_file, survived_mutants, api_config =
     }
 
     # API calls are network-bound, so run batches concurrently when possible.
-    use_parallel <- workers > 1 && length(batches) > 1 && future::supportsMulticore()
+    use_parallel <- workers > 1 && length(batches) > 1 && supports_multicore()
     batch_results <- if (use_parallel) {
         parallel::mclapply(batches, classify_batch, mc.cores = min(workers, length(batches)))
     } else {

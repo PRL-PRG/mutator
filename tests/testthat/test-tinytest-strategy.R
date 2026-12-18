@@ -111,8 +111,6 @@ test_that("the dev-mode runner passes a clean suite and fails a broken one", {
 test_that("mutate_package auto-detects tinytest and kills caught mutants", {
   skip_if_not_installed("tinytest")
   skip_if_not_installed("pkgload")
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
   pkg <- make_tinytest_pkg("ttMutate")
   on.exit(unlink(dirname(pkg), recursive = TRUE), add = TRUE)
 
@@ -159,8 +157,6 @@ test_that("tinytest-installed is selectable explicitly but never auto-detected",
 test_that("dev-mode fails loudly on S4 divergence and points to tinytest-installed", {
   skip_if_not_installed("tinytest")
   skip_if_not_installed("pkgload")
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
   pkg <- make_s4_tinytest_pkg("ttS4Dev")
   on.exit(unlink(dirname(pkg), recursive = TRUE), add = TRUE)
 
@@ -176,8 +172,6 @@ test_that("dev-mode fails loudly on S4 divergence and points to tinytest-install
 test_that("strategy = 'tinytest-installed' handles S4 packages dev-mode cannot", {
   skip_if_not_installed("tinytest")
   skip_if_not_installed("pkgload")
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
   pkg <- make_s4_tinytest_pkg("ttS4Inst")
   on.exit(unlink(dirname(pkg), recursive = TRUE), add = TRUE)
 
@@ -206,8 +200,6 @@ test_that("coverage-guided selection matches the full suite under tinytest", {
   skip_if_not_installed("tinytest")
   skip_if_not_installed("covr")
   skip_if_not_installed("pkgload")
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
   pkg <- make_tinytest_pkg("ttCov")
   on.exit(unlink(dirname(pkg), recursive = TRUE), add = TRUE)
 

@@ -42,7 +42,6 @@ test_that("target_margin and confidence are validated", {
 
 test_that("sampling reports a confidence interval and target_margin sizes the sample", {
   skip_if_not_installed("pkgload")
-  skip_if_not_installed("furrr")
 
   td <- tempfile(); dir.create(td); on.exit(unlink(td, recursive = TRUE))
   pkg <- file.path(td, "cipkg"); dir.create(file.path(pkg, "R"), recursive = TRUE)
@@ -100,8 +99,6 @@ test_that("mutate_package caps total mutants with max_mutants", {
     mutate_package <- resolve_mutator_fn("mutate_package")
 
     skip_if_not_installed("pkgload")
-    skip_if_not_installed("furrr")
-    skip_if_not_installed("future")
 
     pkg_info <- create_test_package("testMutatorMaxMutantsCap")
     on.exit(cleanup_test_package(pkg_info), add = TRUE)
@@ -128,17 +125,8 @@ test_that("mutate_package caps total mutants with max_mutants", {
         .package = "mutator"
     )
     testthat::local_mocked_bindings(
-        future_map = function(.x, .f, ...) {
-            out <- lapply(.x, function(...) TRUE)
-            names(out) <- names(.x)
-            out
-        },
-        furrr_options = function(...) NULL,
-        .package = "furrr"
-    )
-    testthat::local_mocked_bindings(
-        plan = function(...) NULL,
-        .package = "future"
+        map_mutants = function(ids, fun, workers) lapply(ids, function(...) TRUE),
+        .package = "mutator"
     )
 
     result <- mutate_package(
@@ -157,8 +145,6 @@ test_that("mutate_package supports max_mutants set to zero", {
     mutate_package <- resolve_mutator_fn("mutate_package")
 
     skip_if_not_installed("pkgload")
-    skip_if_not_installed("furrr")
-    skip_if_not_installed("future")
 
     pkg_info <- create_test_package("testMutatorZeroMutants")
     on.exit(cleanup_test_package(pkg_info), add = TRUE)
@@ -175,10 +161,6 @@ test_that("mutate_package supports max_mutants set to zero", {
             list(list(path = mut_path, info = "m1"))
         },
         .package = "mutator"
-    )
-    testthat::local_mocked_bindings(
-        plan = function(...) NULL,
-        .package = "future"
     )
 
     result <- mutate_package(

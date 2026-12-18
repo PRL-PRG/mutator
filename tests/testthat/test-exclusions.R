@@ -1,7 +1,5 @@
 test_that("exclude_files and # mutator:ignore-file skip whole files", {
   skip_if_not_installed("pkgload")
-  skip_if_not_installed("furrr")
-  skip_if_not_installed("future")
 
   temp_dir <- tempfile()
   dir.create(temp_dir)

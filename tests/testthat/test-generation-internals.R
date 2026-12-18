@@ -69,8 +69,6 @@ test_that("mutate_package supports a user-provided mutation_dir", {
     mutate_package <- resolve_mutator_fn("mutate_package")
 
     skip_if_not_installed("pkgload")
-    skip_if_not_installed("furrr")
-    skip_if_not_installed("future")
 
     pkg_info <- create_test_package("testMutatorCustomDir")
     on.exit(cleanup_test_package(pkg_info), add = TRUE)

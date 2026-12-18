@@ -397,8 +397,6 @@ test_that("detectEqMutants runs the real equivalence workflow for underscore fil
     mutate_package <- resolve_mutator_fn("mutate_package")
 
     skip_if_not_installed("pkgload")
-    skip_if_not_installed("furrr")
-    skip_if_not_installed("future")
 
     pkg_info <- create_test_package("testMutatorEquivReal") # ships R/my_abs.R
     on.exit(cleanup_test_package(pkg_info), add = TRUE)

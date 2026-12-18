@@ -395,7 +395,7 @@ determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
                                      multiplier = 1.5, floor_seconds = 5) {
   contended_seconds <- baseline_seconds
   if (is.null(explicit_timeout) && workers > 1 && length(mutants) > 0 &&
-    future::supportsMulticore()) {
+    supports_multicore()) {
     calibration_packages <- rep(list(pkg_dir), workers)
     if (isTRUE(isolate) && length(source_files) > 0) {
       calibration_root <- tempfile("mut_calib_")

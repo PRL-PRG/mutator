@@ -18,17 +18,8 @@ test_that("mutate_package marks timed-out mutants as HANG", {
         .package = "mutator"
     )
     testthat::local_mocked_bindings(
-        future_map = function(.x, .f, ...) {
-            out <- lapply(.x, function(...) "HANG")
-            names(out) <- names(.x)
-            out
-        },
-        furrr_options = function(...) NULL,
-        .package = "furrr"
-    )
-    testthat::local_mocked_bindings(
-        plan = function(...) NULL,
-        .package = "future"
+        map_mutants = function(ids, fun, workers) lapply(ids, function(...) "HANG"),
+        .package = "mutator"
     )
 
     result <- mutate_package(
@@ -63,23 +54,13 @@ test_that("mutate_package passes explicit timeout to inline worker execution", {
         .package = "mutator"
     )
     testthat::local_mocked_bindings(
-        future_map = function(.x, .f, ...) {
-            dots <- list(...)
-            if (!is.null(dots$.options) && !is.null(dots$.options$globals)) {
-                observed_timeout <<- dots$.options$globals$effective_timeout_seconds
-            }
-            out <- lapply(.x, .f)
-            names(out) <- names(.x)
-            out
+        map_mutants = function(ids, fun, workers) lapply(ids, fun),
+        run_one_package_mutant = function(id, pkg_dir_list, test_plan,
+                                          test_context, timeout_seconds) {
+            observed_timeout <<- timeout_seconds
+            "SURVIVED"
         },
-        furrr_options = function(...) {
-            list(...)
-        },
-        .package = "furrr"
-    )
-    testthat::local_mocked_bindings(
-        plan = function(...) NULL,
-        .package = "future"
+        .package = "mutator"
     )
 
     result <- mutate_package(
@@ -94,5 +75,5 @@ test_that("mutate_package passes explicit timeout to inline worker execution", {
 })
 
 # The derived-timeout floor is unit-tested directly against determine_mutant_timeout()
-# in test-package-orchestration-internals.R, rather than by mocking future_map here.
+# in test-package-orchestration-internals.R, rather than by mocking map_mutants here.
 

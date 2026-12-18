@@ -5,7 +5,6 @@
 
 test_that("a tests/ tree with _snaps is materialised for each mutant", {
   skip_if_not_installed("pkgload")
-  skip_if_not_installed("furrr")
 
   temp_dir <- tempfile()
   dir.create(temp_dir)
