@@ -15,7 +15,7 @@ test_that("max_line_deletions is off by default and adds line-deletion mutants w
     run_package_baseline = function(...) list(elapsed = 1, coverage_map = NULL)
   )
   local_mocked_bindings(
-    map_mutants = function(ids, fun, workers) lapply(ids, function(...) TRUE),
+    run_mutant_jobs = function(ids, start_one, workers) lapply(ids, function(...) TRUE),
     .package = "mutator"
   )
 

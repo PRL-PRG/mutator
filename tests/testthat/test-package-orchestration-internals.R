@@ -241,36 +241,35 @@ test_that("build_mutant_test_plan is a no-op without coverage guidance", {
   )
 })
 
-test_that("run_one_package_mutant maps outcomes, timeouts, and pre-decided plans", {
+test_that("start_mutant_job starts runs, maps start errors, and honours plans", {
   ctx <- list()
   dirs <- list(m = tempfile())
-  run <- function(plan = list()) {
-    run_one_package_mutant("m", dirs, test_plan = plan, test_context = ctx,
+  start <- function(plan = list()) {
+    start_mutant_job("m", dirs, test_plan = plan, test_context = ctx,
       timeout_seconds = 5)
   }
 
   testthat::local_mocked_bindings(
-    run_package_tests = function(...) TRUE, .package = "mutator")
-  expect_identical(run(), "SURVIVED")
-
-  testthat::local_mocked_bindings(
-    run_package_tests = function(...) FALSE, .package = "mutator")
-  expect_identical(run(), "KILLED")
-
-  # A non-timeout error kills the mutant; only elapsed/cpu-limit errors are HANGs.
-  testthat::local_mocked_bindings(
-    run_package_tests = function(...) stop("boom"), .package = "mutator")
-  expect_identical(run(), "KILLED")
-
-  testthat::local_mocked_bindings(
-    run_package_tests = function(...) stop("reached elapsed time limit"),
+    start_package_tests = function(context, pkg_path, timeout_seconds, test_filter) {
+      job_result(TRUE, paste(pkg_path, timeout_seconds))
+    },
     .package = "mutator")
-  expect_identical(run(), "HANG")
+  expect_identical(start(), job_result(TRUE, paste(dirs$m, 5)))
+
+  # An error while starting kills the mutant; only elapsed/cpu-limit errors are HANGs.
+  testthat::local_mocked_bindings(
+    start_package_tests = function(...) stop("boom"), .package = "mutator")
+  expect_identical(start(), "KILLED")
+
+  testthat::local_mocked_bindings(
+    start_package_tests = function(...) stop("reached elapsed time limit"),
+    .package = "mutator")
+  expect_identical(start(), "HANG")
 
   # A plan already resolved to "survived" (uncovered/equivalent) never runs tests.
   testthat::local_mocked_bindings(
-    run_package_tests = function(...) stop("should not run"), .package = "mutator")
-  expect_identical(run(list(m = list(action = "survived"))), "SURVIVED")
+    start_package_tests = function(...) stop("should not run"), .package = "mutator")
+  expect_identical(start(list(m = list(action = "survived"))), "SURVIVED")
 })
 
 test_that("coverage guidance falls back to the full suite without covr", {

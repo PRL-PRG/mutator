@@ -174,8 +174,7 @@ in the **[Configuration vignette](https://prl-prg.github.io/mutator/articles/con
   slow/network tests) or the full suite.
 - **Fail-fast** (`fail_fast`): stop each mutant's run at the first failing test.
 - **Parallel execution and isolation** (`isolate`, `cores`): symlink-vs-copy of
-  the package tree and how to handle non-hermetic tests, plus the optional
-  `pbmcapply` progress bar.
+  the package tree and how to handle non-hermetic tests, plus the progress bar.
 - **Excluding code from mutation**: `exclude_files`, in-source
   `# mutator:ignore-*` directives, covr `# nocov` annotations, and `.covrignore`.
 - **Coverage-guided test selection** (`coverage_guided`, `coverage_backend`):
@@ -256,14 +255,13 @@ mutator depends on:
   - **xml2**: For running C++ tests through `testthat::run_cpp_tests()`
   - **covr** (optional): For coverage-guided test selection
     (`coverage_guided = TRUE`); without it, every mutant runs the full suite
-  - **parallel** (part of R): For parallel execution
-  - **callr**: For subprocess test execution and hard timeouts
+  - **callr** and **processx**: For running the mutants' install and test
+    processes in parallel, with hard timeouts
   - **R6**: For the `per_file` coverage backend reporter
   - **curl** and **jsonlite**: For OpenAI API integration
   - **cli**: For progress bars and user feedback
   - **pkgbuild**: For building package copies for mutation testing
-  - **pbmcapply** and **pbapply** (optional): For progress bars while mutants run
-    (pbmcapply with forked workers, pbapply with `cores = 1`)
+  - **pbmcapply** (optional): For a progress bar during equivalent-mutant detection
   - **imputesrcref**: For precise mutant source ranges (optional)
 - **LinkingTo**: `testthat` (for Catch2 C++ test headers)
 - **C++17**: For native mutation engine implementation

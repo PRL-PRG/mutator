@@ -18,7 +18,7 @@ test_that("mutate_package marks timed-out mutants as HANG", {
         .package = "mutator"
     )
     testthat::local_mocked_bindings(
-        map_mutants = function(ids, fun, workers) lapply(ids, function(...) "HANG"),
+        run_mutant_jobs = function(ids, start_one, workers) lapply(ids, function(...) "HANG"),
         .package = "mutator"
     )
 
@@ -54,9 +54,9 @@ test_that("mutate_package passes explicit timeout to inline worker execution", {
         .package = "mutator"
     )
     testthat::local_mocked_bindings(
-        map_mutants = function(ids, fun, workers) lapply(ids, fun),
-        run_one_package_mutant = function(id, pkg_dir_list, test_plan,
-                                          test_context, timeout_seconds) {
+        run_mutant_jobs = function(ids, start_one, workers) lapply(ids, start_one),
+        start_mutant_job = function(id, pkg_dir_list, test_plan,
+                                    test_context, timeout_seconds) {
             observed_timeout <<- timeout_seconds
             "SURVIVED"
         },
@@ -75,5 +75,5 @@ test_that("mutate_package passes explicit timeout to inline worker execution", {
 })
 
 # The derived-timeout floor is unit-tested directly against determine_mutant_timeout()
-# in test-package-orchestration-internals.R, rather than by mocking map_mutants here.
+# in test-package-orchestration-internals.R, rather than by mocking run_mutant_jobs here.
 

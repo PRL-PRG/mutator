@@ -94,84 +94,81 @@ cleanup_package_test_context <- function(context) {
   invisible(NULL)
 }
 
-# Generic dev-mode runner shared by the in-process test strategies (testthat,
-# tinytest). Runs `body` in a fresh callr subprocess with a hard wall-clock
-# timeout; `body` must load the (mutant) package and return the number of failing
-# tests (0 = suite passed), and `args` is the named list forwarded to it.
-# `framework_label` only shapes the messages. Returns a package_test_result(); a
-# timeout raises an error whose message the caller recognises as HANG rather than
-# KILLED.
-run_dev_tests_subprocess <- function(pkg_path, timeout_seconds, full_log, body, args,
-                                     framework_label = "test") {
-  run_timeout <- if (is.finite(timeout_seconds) && timeout_seconds > 0) {
-    timeout_seconds
-  } else {
-    Inf
-  }
-  timeout_ms <- if (is.finite(run_timeout)) {
-    as.integer(ceiling(run_timeout * 1000))
-  } else {
-    -1L
-  }
-
+# `body` runs in a callr subprocess, loads the package and returns the number
+# of failing tests.
+start_dev_tests_job <- function(pkg_path, timeout_seconds, full_log, body, args,
+                                framework_label = "test") {
   out_file <- tempfile("mutator_devtest_out_")
-  on.exit(unlink(out_file), add = TRUE)
   proc <- tryCatch(
     callr::r_bg(body, args = args, stdout = out_file, stderr = "2>&1"),
     error = function(e) e
   )
-
   if (inherits(proc, "error")) {
+    unlink(out_file)
     failure <- paste0("Could not start test subprocess: ", conditionMessage(proc))
     message("Test error: ", conditionMessage(proc))
-    return(package_test_result(FALSE, failure))
+    return(job_result(FALSE, failure))
   }
 
-  proc$wait(timeout = timeout_ms)
-  timed_out <- proc$is_alive()
-  if (timed_out) {
-    proc$kill()
-  }
-
-  if (full_log) {
-    output <- tryCatch(readLines(out_file, warn = FALSE), error = function(e) character(0))
-    if (length(output) > 0) {
-      message(paste(output, collapse = "\n"))
+  show_output <- function() {
+    if (full_log) {
+      output <- tryCatch(readLines(out_file, warn = FALSE), error = function(e) character(0))
+      if (length(output) > 0) {
+        message(paste(output, collapse = "\n"))
+      }
     }
   }
-  if (timed_out) {
-    stop(sprintf(
+
+  job <- new_job(
+    proc,
+    deadline = job_deadline(timeout_seconds),
+    timeout_message = sprintf(
       "reached elapsed time limit: %s run exceeded the mutant timeout",
       framework_label
-    ))
-  }
-
-  result <- tryCatch(proc$get_result(), error = function(e) e)
-  if (inherits(result, "error")) {
-    failure <- paste0(framework_label, " run failed: ", conditionMessage(result))
-    if (full_log) {
-      message("Test error: ", conditionMessage(result))
+    ),
+    cleanup = function() unlink(out_file)
+  )
+  job$on_timeout <- function(job) show_output()
+  job$on_exit <- function(job) {
+    show_output()
+    result <- tryCatch(job$proc$get_result(), error = function(e) e)
+    if (inherits(result, "error")) {
+      failure <- paste0(framework_label, " run failed: ", conditionMessage(result))
+      if (full_log) {
+        message("Test error: ", conditionMessage(result))
+      }
+      return(job_result(FALSE, failure))
     }
-    return(package_test_result(FALSE, failure))
+    failure <- if (result > 0) {
+      sprintf("%s reported %d failing test(s).", framework_label, result)
+    } else {
+      NULL
+    }
+    job_result(result == 0, failure)
   }
-
-  failure <- if (result > 0) {
-    sprintf("%s reported %d failing test(s).", framework_label, result)
-  } else {
-    NULL
-  }
-  package_test_result(result == 0, failure)
+  job
 }
 
-run_testthat_package_tests <- function(pkg_path, timeout_seconds, harness_args,
-                                       cran, fail_fast, full_log,
-                                       test_filter = NULL) {
+# Callers recognise a HANG by the "reached elapsed time limit" error.
+as_package_test_result <- function(final) {
+  if (!is.null(final$hang)) {
+    stop(final$hang)
+  }
+  package_test_result(final$passed, final$failure)
+}
+
+run_testthat_package_tests <- function(...) {
+  as_package_test_result(run_job_sync(start_testthat_tests(...)))
+}
+
+start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
+                                 cran, fail_fast, full_log, test_filter = NULL) {
   effective_args <- harness_args
   if (!is.null(test_filter)) {
     effective_args$filter <- test_filter
   }
 
-  run_dev_tests_subprocess(
+  start_dev_tests_job(
     pkg_path = pkg_path,
     timeout_seconds = timeout_seconds,
     full_log = full_log,
@@ -212,10 +209,14 @@ run_testthat_package_tests <- function(pkg_path, timeout_seconds, harness_args,
 # run_test_dir() `pattern` selecting a subset of test files (coverage-guided
 # selection; NULL runs them all). `at_home = !cran` is the tinytest analog of
 # NOT_CRAN: at-home-only tests run outside CRAN mode. Returns a
-# package_test_result() via the shared subprocess helper.
-run_tinytest_package_tests <- function(pkg_path, timeout_seconds, cran, full_log,
-                                       test_filter = NULL) {
-  run_dev_tests_subprocess(
+# job via the shared subprocess helper.
+run_tinytest_package_tests <- function(...) {
+  as_package_test_result(run_job_sync(start_tinytest_tests(...)))
+}
+
+start_tinytest_tests <- function(pkg_path, timeout_seconds, cran, full_log,
+                                 test_filter = NULL) {
+  start_dev_tests_job(
     pkg_path = pkg_path,
     timeout_seconds = timeout_seconds,
     full_log = full_log,
@@ -249,10 +250,17 @@ run_tinytest_package_tests <- function(pkg_path, timeout_seconds, cran, full_log
   )
 }
 
+start_package_tests <- function(context, pkg_path, timeout_seconds = NA_real_,
+                                test_filter = NULL) {
+  framework <- test_framework(context$strategy)
+  framework$start(context, pkg_path, timeout_seconds, test_filter)
+}
+
 run_package_tests <- function(context, pkg_path, timeout_seconds = NA_real_,
                               test_filter = NULL) {
-  framework <- test_framework(context$strategy)
-  framework$run(context, pkg_path, timeout_seconds, test_filter)
+  as_package_test_result(run_job_sync(
+    start_package_tests(context, pkg_path, timeout_seconds, test_filter)
+  ))
 }
 
 package_has_native_sources <- function(pkg_dir) {
@@ -372,11 +380,6 @@ run_package_baseline <- function(pkg_dir, context, coverage_guided,
   )
 }
 
-time_package_baseline <- function(pkg_path, context) {
-  timing <- system.time(passed <- run_package_tests(context, pkg_path))
-  list(elapsed = unname(timing[["elapsed"]]), passed = isTRUE(passed))
-}
-
 create_calibration_package <- function(worker, root, pkg_dir, source_file,
                                        isolate, test_strategy) {
   create_mutant_package_copy(
@@ -394,8 +397,7 @@ determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
                                      isolate, test_context, full_log,
                                      multiplier = 1.5, floor_seconds = 5) {
   contended_seconds <- baseline_seconds
-  if (is.null(explicit_timeout) && workers > 1 && length(mutants) > 0 &&
-    supports_multicore()) {
+  if (is.null(explicit_timeout) && workers > 1 && length(mutants) > 0) {
     calibration_packages <- rep(list(pkg_dir), workers)
     if (isTRUE(isolate) && length(source_files) > 0) {
       calibration_root <- tempfile("mut_calib_")
@@ -412,12 +414,10 @@ determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
       )
     }
     calibration <- tryCatch(
-      parallel::mclapply(
-        calibration_packages,
-        time_package_baseline,
-        context = test_context,
-        mc.cores = workers,
-        mc.preschedule = FALSE
+      run_jobs(
+        seq_len(workers),
+        function(i) start_package_tests(test_context, calibration_packages[[i]]),
+        workers = workers
       ),
       error = function(e) NULL
     )
@@ -467,53 +467,35 @@ determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
   timeout
 }
 
-# Install a mutant package into a throwaway library and run its tests in a
-# subprocess with a hard wall-clock timeout. The install/restore/timeout
-# machinery is shared by every install-based strategy; the framework-specific
-# part is `make_runner_lines()`, which returns the R code the subprocess runs
-# (it must `quit(status = ...)` -- 0 for a passing suite, non-zero otherwise).
-# `exec_error_prefix` and `fail_message` shape the returned `failure` string for
-# the execution-error and tests-failed branches. `test_filter`, when supplied, is
-# forwarded to `make_runner_lines()` for per-file selection (coverage guidance).
-# Returns list(passed, failure): `failure` is a message to surface (NULL on
-# success); a timeout raises an error whose message the caller recognises as a
-# HANG rather than a KILLED verdict.
-install_and_run_mutant <- function(pkg_path, timeout_seconds, template_lib,
-                                   template_has_libs, cran, make_runner_lines,
-                                   exec_error_prefix, fail_message,
-                                   test_filter = NULL) {
-  failure <- NULL
+# Two steps sharing one deadline: install the mutant into a throwaway library,
+# then run `make_runner_lines()` with Rscript, which must quit with status 0
+# when the suite passes.
+start_installed_tests_job <- function(pkg_path, timeout_seconds, template_lib,
+                                      template_has_libs, cran, make_runner_lines,
+                                      exec_error_prefix, fail_message,
+                                      test_filter = NULL) {
+  deadline <- job_deadline(timeout_seconds)
 
-  # Hard wall-clock limit for the install/test subprocesses. setTimeLimit()
-  # cannot interrupt these (they run outside the R interpreter), so the limit is
-  # enforced via system2(timeout = ). 0 means "no limit" and is used for the
-  # baseline run, where the timeout is not yet known (NA).
-  run_timeout <- if (is.finite(timeout_seconds) && timeout_seconds > 0) {
-    timeout_seconds
-  } else {
-    0
-  }
-
-  pkg_name <- tryCatch(
-    get_package_name(pkg_path),
-    error = function(e) {
-      failure <<- paste0("Cannot read package metadata: ", e$message)
-      message("Package metadata error: ", e$message)
-      NULL
-    }
-  )
-  if (is.null(pkg_name)) {
-    return(list(passed = FALSE, failure = failure))
+  pkg_name <- tryCatch(get_package_name(pkg_path), error = function(e) e)
+  if (inherits(pkg_name, "error")) {
+    message("Package metadata error: ", conditionMessage(pkg_name))
+    return(job_result(
+      FALSE,
+      paste0("Cannot read package metadata: ", conditionMessage(pkg_name))
+    ))
   }
 
   temp_lib <- tempfile("mutator_lib_")
   temp_out <- tempfile("mutator_test_out_")
+  install_log <- tempfile("mutator_install_log_")
+  runner <- tempfile("mutator_test_runner_", fileext = ".R")
   dir.create(temp_lib, recursive = TRUE, showWarnings = FALSE)
   dir.create(temp_out, recursive = TRUE, showWarnings = FALSE)
-  on.exit(unlink(temp_lib, recursive = TRUE, force = TRUE), add = TRUE)
-  on.exit(unlink(temp_out, recursive = TRUE, force = TRUE), add = TRUE)
+  cleanup <- function() {
+    unlink(c(temp_lib, temp_out), recursive = TRUE, force = TRUE)
+    unlink(c(install_log, runner))
+  }
 
-  r_bin <- file.path(R.home("bin"), "R")
   # When a prebuilt template library exists, install only the (mutated) R code
   # and tests with --no-libs and restore the template's compiled libs/ below.
   # This skips recompiling C/C++ on every mutant. Without a template (e.g. a
@@ -527,140 +509,107 @@ install_and_run_mutant <- function(pkg_path, timeout_seconds, template_lib,
     paste0("--library=", temp_lib),
     pkg_path
   )
-  install_started <- Sys.time()
-  install_output <- tryCatch(
-    suppressWarnings(system2(
-      r_bin,
-      args = install_args,
-      stdout = TRUE,
-      stderr = TRUE,
-      timeout = run_timeout
-    )),
+  proc <- tryCatch(
+    start_process(r_executable("R"), install_args, stdout = install_log),
     error = function(e) e
   )
-
-  if (inherits(install_output, "error")) {
-    failure <- paste0("Installation command failed: ", install_output$message)
-    message("Install error: ", install_output$message)
-    return(list(passed = FALSE, failure = failure))
+  if (inherits(proc, "error")) {
+    cleanup()
+    message("Install error: ", conditionMessage(proc))
+    return(job_result(
+      FALSE,
+      paste0("Installation command failed: ", conditionMessage(proc))
+    ))
   }
 
-  install_status <- attr(install_output, "status")
-  if (is.null(install_status)) {
-    install_status <- 0L
-  }
-  # system2() reports a timeout kill as status 124. Signal it with a message the
-  # caller recognises so the mutant is classified as HANG (not KILLED).
-  if (identical(as.integer(install_status), 124L)) {
-    stop("reached elapsed time limit: package installation exceeded the mutant timeout")
-  }
-  if (!identical(as.integer(install_status), 0L)) {
-    failure <- paste0(
-      "Installation failed for package '", pkg_name,
-      "'. Ensure runtime/test dependencies are installed and package sources are valid."
-    )
-    message("Install error while installing mutant package: ", pkg_name)
-    if (length(install_output) > 0) {
-      message(paste(utils::tail(install_output, 10), collapse = "\n"))
+  job <- new_job(
+    proc,
+    deadline = deadline,
+    timeout_message = "reached elapsed time limit: package installation exceeded the mutant timeout",
+    cleanup = cleanup
+  )
+
+  run_tests <- function(job) {
+    if (!identical(as.integer(job$proc$get_exit_status()), 0L)) {
+      message("Install error while installing mutant package: ", pkg_name)
+      install_output <- tryCatch(readLines(install_log, warn = FALSE), error = function(e) character(0))
+      if (length(install_output) > 0) {
+        message(paste(utils::tail(install_output, 10), collapse = "\n"))
+      }
+      return(job_result(FALSE, paste0(
+        "Installation failed for package '", pkg_name,
+        "'. Ensure runtime/test dependencies are installed and package sources are valid."
+      )))
     }
-    return(list(passed = FALSE, failure = failure))
-  }
 
-  # Restore the prebuilt shared objects from the template (--no-libs left the
-  # installed package without a libs/ directory). Skipped for pure-R packages.
-  if (use_template && template_has_libs) {
-    restored <- tryCatch(
-      file.copy(
-        file.path(template_lib, pkg_name, "libs"),
-        file.path(temp_lib, pkg_name),
-        recursive = TRUE
-      ),
-      error = function(e) FALSE
-    )
-    if (!isTRUE(all(restored))) {
-      failure <- "Could not restore prebuilt shared objects from the install template."
-      message("Install error: failed to restore libs/ from template for package: ", pkg_name)
-      return(list(passed = FALSE, failure = failure))
-    }
-  }
-
-  # Charge install time against the per-mutant budget so install + tests share a
-  # single wall-clock limit. 0 keeps the baseline run unlimited.
-  test_timeout <- run_timeout
-  if (run_timeout > 0) {
-    install_elapsed <- as.numeric(Sys.time() - install_started, units = "secs")
-    test_timeout <- run_timeout - install_elapsed
-    if (test_timeout <= 0) {
-      stop("reached elapsed time limit: package installation exhausted the mutant timeout")
-    }
-    # R versions before 4.6 do not reliably enforce fractional `system2()`
-    # timeouts.  Keep at least one second of the remaining wall-clock budget
-    # while passing a value that works consistently across supported R releases.
-    test_timeout <- max(1L, as.integer(ceiling(test_timeout)))
-  }
-
-  test_code <- tryCatch(
-    {
-      old_r_libs <- Sys.getenv("R_LIBS", unset = "")
-      on.exit(Sys.setenv(R_LIBS = old_r_libs), add = TRUE)
-
-      # Ensure subprocesses spawned by tools::testInstalledPackage can find the
-      # freshly installed package in the temporary library.
-      fallback_libs <- paste(c(temp_lib, .libPaths()), collapse = .Platform$path.sep)
-      Sys.setenv(R_LIBS = fallback_libs)
-
-      # Run the tests in a separate process so a hard wall-clock timeout can be
-      # enforced (some runners spawn their own subprocesses, which setTimeLimit()
-      # cannot reach). The framework-specific runner code comes from the caller.
-      runner <- tempfile("mutator_test_runner_", fileext = ".R")
-      on.exit(unlink(runner), add = TRUE)
-      writeLines(
-        make_runner_lines(pkg_name, temp_lib, temp_out, cran, test_filter),
-        runner
+    # Restore the prebuilt shared objects from the template (--no-libs left the
+    # installed package without a libs/ directory). Skipped for pure-R packages.
+    if (use_template && template_has_libs) {
+      restored <- tryCatch(
+        file.copy(
+          file.path(template_lib, pkg_name, "libs"),
+          file.path(temp_lib, pkg_name),
+          recursive = TRUE
+        ),
+        error = function(e) FALSE
       )
+      if (!isTRUE(all(restored))) {
+        message("Install error: failed to restore libs/ from template for package: ", pkg_name)
+        return(job_result(FALSE, "Could not restore prebuilt shared objects from the install template."))
+      }
+    }
 
-      rscript <- file.path(R.home("bin"), "Rscript")
-      run_output <- suppressWarnings(system2(
-        rscript,
-        args = c("--vanilla", shQuote(runner)),
-        stdout = TRUE,
-        stderr = TRUE,
-        timeout = test_timeout
+    if (as.numeric(Sys.time()) >= job$deadline) {
+      return(job_result(
+        FALSE,
+        hang = "reached elapsed time limit: package installation exhausted the mutant timeout"
       ))
-      status <- attr(run_output, "status")
-      if (is.null(status)) 0L else as.integer(status)
-    },
-    error = function(e) e
-  )
+    }
 
-  if (inherits(test_code, "error")) {
-    failure <- paste0(exec_error_prefix, test_code$message)
-    message("Test execution error: ", test_code$message)
-    return(list(passed = FALSE, failure = failure))
+    # R_LIBS: tools::testInstalledPackage() starts its own R processes.
+    writeLines(make_runner_lines(pkg_name, temp_lib, temp_out, cran, test_filter), runner)
+    env <- Sys.getenv()
+    env[["R_LIBS"]] <- paste(c(temp_lib, .libPaths()), collapse = .Platform$path.sep)
+    test_proc <- tryCatch(
+      start_process(r_executable("Rscript"), c("--vanilla", runner), env = env),
+      error = function(e) e
+    )
+    if (inherits(test_proc, "error")) {
+      message("Test execution error: ", conditionMessage(test_proc))
+      return(job_result(FALSE, paste0(exec_error_prefix, conditionMessage(test_proc))))
+    }
+
+    job$proc <- test_proc
+    job$timeout_message <- "reached elapsed time limit: installed-package tests exceeded the mutant timeout"
+    job$on_exit <- function(job) {
+      passed <- identical(as.integer(job$proc$get_exit_status()), 0L)
+      job_result(passed, if (!passed) fail_message(pkg_name))
+    }
+    NULL
   }
+  job$on_exit <- run_tests
+  job
+}
 
-  # A status of 124 means the test subprocess was killed on timeout; surface it
-  # as a HANG via a message the caller recognises.
-  if (identical(test_code, 124L)) {
-    stop("reached elapsed time limit: installed-package tests exceeded the mutant timeout")
+as_install_result <- function(final) {
+  if (!is.null(final$hang)) {
+    stop(final$hang)
   }
-
-  passed <- identical(test_code, 0L)
-  if (!passed) {
-    failure <- fail_message(pkg_name)
-  }
-
-  list(passed = passed, failure = failure)
+  list(passed = final$passed, failure = final$failure)
 }
 
 # Generic installed-tests runner: install the mutant, then run
 # tools::testInstalledPackage(..., types = "tests"). This is the framework-
 # agnostic fallback used for any tests/ layout. Kept as a thin wrapper over
-# install_and_run_mutant() so its behaviour (and error strings) are unchanged and
+# start_installed_tests_job() so its behaviour (and error strings) are unchanged and
 # its branches remain unit-testable directly.
-run_installed_pkg_tests <- function(pkg_path, timeout_seconds,
-                                    template_lib, template_has_libs, cran) {
-  install_and_run_mutant(
+run_installed_pkg_tests <- function(...) {
+  as_install_result(run_job_sync(start_installed_pkg_tests(...)))
+}
+
+start_installed_pkg_tests <- function(pkg_path, timeout_seconds,
+                                      template_lib, template_has_libs, cran) {
+  start_installed_tests_job(
     pkg_path = pkg_path,
     timeout_seconds = timeout_seconds,
     template_lib = template_lib,
@@ -696,10 +645,14 @@ run_installed_pkg_tests <- function(pkg_path, timeout_seconds,
 # of test files (for coverage-guided selection). test_package() errors on a
 # failing suite in a non-interactive session, so the subprocess exit status
 # reflects pass/fail.
-run_tinytest_installed_package_tests <- function(pkg_path, timeout_seconds,
-                                                 template_lib, template_has_libs,
-                                                 cran, test_filter = NULL) {
-  install_and_run_mutant(
+run_tinytest_installed_package_tests <- function(...) {
+  as_install_result(run_job_sync(start_tinytest_installed_tests(...)))
+}
+
+start_tinytest_installed_tests <- function(pkg_path, timeout_seconds,
+                                           template_lib, template_has_libs,
+                                           cran, test_filter = NULL) {
+  start_installed_tests_job(
     pkg_path = pkg_path,
     timeout_seconds = timeout_seconds,
     template_lib = template_lib,

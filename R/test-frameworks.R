@@ -17,9 +17,9 @@
 #   available(pkg_dir)       TRUE if an explicit choice of this framework is valid
 #                            for `pkg_dir` (defaults to detect()).
 #   unavailable_message      error shown when an explicit strategy is not available
-#   run(context, pkg_path, timeout_seconds, test_filter)
-#                            run the suite for one (mutant) package and return a
-#                            package_test_result().
+#   start(context, pkg_path, timeout_seconds, test_filter)
+#                            returns a job (see process-jobs.R), or a
+#                            job_result() if the run cannot start.
 #   supports_coverage_guided logical; TRUE if coverage-guided selection works.
 #   needs_install            logical; TRUE if mutants must be installed, which
 #                            drives the install-template build in
@@ -33,8 +33,8 @@ test_framework_registry <- function() {
       detect = function(pkg_dir) dir.exists(file.path(pkg_dir, "tests", "testthat")),
       available = function(pkg_dir) dir.exists(file.path(pkg_dir, "tests", "testthat")),
       unavailable_message = "strategy = \"testthat\" requires a 'tests/testthat' directory.",
-      run = function(context, pkg_path, timeout_seconds, test_filter) {
-        run_testthat_package_tests(
+      start = function(context, pkg_path, timeout_seconds, test_filter) {
+        start_testthat_tests(
           pkg_path = pkg_path,
           timeout_seconds = timeout_seconds,
           harness_args = context$harness_args,
@@ -61,8 +61,8 @@ test_framework_registry <- function() {
       detect = function(pkg_dir) dir.exists(file.path(pkg_dir, "inst", "tinytest")),
       available = function(pkg_dir) dir.exists(file.path(pkg_dir, "inst", "tinytest")),
       unavailable_message = "strategy = \"tinytest\" requires an 'inst/tinytest' directory.",
-      run = function(context, pkg_path, timeout_seconds, test_filter) {
-        run_tinytest_package_tests(
+      start = function(context, pkg_path, timeout_seconds, test_filter) {
+        start_tinytest_tests(
           pkg_path = pkg_path,
           timeout_seconds = timeout_seconds,
           cran = context$cran,
@@ -90,8 +90,8 @@ test_framework_registry <- function() {
       detect = function(pkg_dir) FALSE,
       available = function(pkg_dir) dir.exists(file.path(pkg_dir, "inst", "tinytest")),
       unavailable_message = "the tinytest-installed strategy requires an 'inst/tinytest' directory.",
-      run = function(context, pkg_path, timeout_seconds, test_filter) {
-        result <- run_tinytest_installed_package_tests(
+      start = function(context, pkg_path, timeout_seconds, test_filter) {
+        start_tinytest_installed_tests(
           pkg_path,
           timeout_seconds = timeout_seconds,
           template_lib = context$template_lib,
@@ -99,7 +99,6 @@ test_framework_registry <- function() {
           cran = context$cran,
           test_filter = test_filter
         )
-        package_test_result(result$passed, result$failure)
       },
       supports_coverage_guided = TRUE,
       build_coverage_map = function(pkg_dir, backend, cran) {
@@ -117,15 +116,14 @@ test_framework_registry <- function() {
       detect = function(pkg_dir) dir.exists(file.path(pkg_dir, "tests")),
       available = function(pkg_dir) dir.exists(file.path(pkg_dir, "tests")),
       unavailable_message = "strategy = \"installed\" requires a 'tests' directory.",
-      run = function(context, pkg_path, timeout_seconds, test_filter) {
-        result <- run_installed_pkg_tests(
+      start = function(context, pkg_path, timeout_seconds, test_filter) {
+        start_installed_pkg_tests(
           pkg_path,
           timeout_seconds = timeout_seconds,
           template_lib = context$template_lib,
           template_has_libs = context$template_has_libs,
           cran = context$cran
         )
-        package_test_result(result$passed, result$failure)
       },
       supports_coverage_guided = FALSE,
       needs_install = TRUE

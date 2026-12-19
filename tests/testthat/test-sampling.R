@@ -125,7 +125,7 @@ test_that("mutate_package caps total mutants with max_mutants", {
         .package = "mutator"
     )
     testthat::local_mocked_bindings(
-        map_mutants = function(ids, fun, workers) lapply(ids, function(...) TRUE),
+        run_mutant_jobs = function(ids, start_one, workers) lapply(ids, function(...) TRUE),
         .package = "mutator"
     )
 
