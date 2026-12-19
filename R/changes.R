@@ -15,7 +15,9 @@
 #'   repository root where the diff was made. Defaults to the working directory.
 #'
 #' @return A data frame with one row per range of changed lines, and columns
-#'   `file` (absolute path), `start`, and `end`.
+#'   `file` (absolute path), `start`, `end`, and `deleted`. Rows with
+#'   `deleted = TRUE` mark where lines were removed, between `start` and the
+#'   next line; only `changes_scope = "functions"` uses them.
 #'
 #' @examples
 #' patch <- c(
@@ -52,6 +54,18 @@ diff_changes <- function(diff, root = ".") {
 parse_unified_diff <- function(lines) {
   files <- character()
   changed <- integer()
+  deletion_files <- character()
+  deletions <- integer()
+  # A run of removed lines that no added line replaces is a pure deletion,
+  # recorded as the line before the gap.
+  pending <- NA_integer_
+  flush_deletion <- function() {
+    if (!is.na(pending) && !is.null(file) && pending >= 1L) {
+      deletion_files <<- c(deletion_files, file)
+      deletions <<- c(deletions, pending)
+    }
+    pending <<- NA_integer_
+  }
   file <- NULL
   git_prefixed <- FALSE
   old_prefixed <- FALSE
@@ -63,6 +77,7 @@ parse_unified_diff <- function(lines) {
     if (old_left > 0L || new_left > 0L) {
       first <- substr(line, 1L, 1L)
       if (first == "+") {
+        pending <- NA_integer_
         if (!is.null(file)) {
           files <- c(files, file)
           changed <- c(changed, new_line)
@@ -70,12 +85,15 @@ parse_unified_diff <- function(lines) {
         new_line <- new_line + 1L
         new_left <- new_left - 1L
       } else if (first == "-") {
+        if (is.na(pending)) pending <- new_line - 1L
         old_left <- old_left - 1L
       } else if (first == " " || first == "") {
+        flush_deletion()
         new_line <- new_line + 1L
         new_left <- new_left - 1L
         old_left <- old_left - 1L
       }
+      if (old_left <= 0L && new_left <= 0L) flush_deletion()
     } else if (startsWith(line, "diff --git ")) {
       git_prefixed <- startsWith(line, "diff --git a/")
     } else if (startsWith(line, "--- ")) {
@@ -93,12 +111,18 @@ parse_unified_diff <- function(lines) {
       m <- regmatches(line, regexec("^@@ -[0-9]+(,([0-9]+))? \\+([0-9]+)(,([0-9]+))? @@", line))[[1]]
       if (length(m) == 6L) {
         old_left <- if (nzchar(m[3])) as.integer(m[3]) else 1L
-        new_line <- as.integer(m[4])
         new_left <- if (nzchar(m[6])) as.integer(m[6]) else 1L
+        # With no new lines, the start is the line before the gap, not after.
+        new_line <- as.integer(m[4]) + (new_left == 0L)
       }
     }
   }
-  lines_to_ranges(files, changed)
+  ranges <- lines_to_ranges(files, changed)
+  points <- unique(data.frame(file = deletion_files, line = deletions, stringsAsFactors = FALSE))
+  rbind(ranges, data.frame(
+    file = points$file, start = points$line, end = points$line,
+    deleted = rep(TRUE, nrow(points)), stringsAsFactors = FALSE
+  ))
 }
 
 # Path of a "--- " or "+++ " header line, without the timestamp `diff -u` adds
@@ -121,7 +145,8 @@ unquote_git_path <- function(path) {
 
 lines_to_ranges <- function(files, lines) {
   if (length(lines) == 0L) {
-    return(data.frame(file = character(), start = integer(), end = integer()))
+    return(data.frame(file = character(), start = integer(), end = integer(),
+      deleted = logical()))
   }
   order_idx <- order(files, lines)
   files <- files[order_idx]
@@ -132,6 +157,7 @@ lines_to_ranges <- function(files, lines) {
     file = files[new_range],
     start = as.integer(lines[new_range]),
     end = as.integer(tapply(lines, group, max)),
+    deleted = FALSE,
     stringsAsFactors = FALSE
   )
 }
@@ -154,17 +180,39 @@ normalize_changes <- function(changes, base_dir) {
   file <- as.character(changes$file)
   relative <- !grepl("^(/|~|[A-Za-z]:[/\\\\]|\\\\\\\\)", file)
   file[relative] <- file.path(base_dir, file[relative])
+  deleted <- if ("deleted" %in% names(changes)) as.logical(changes$deleted) else FALSE
   data.frame(
     file = normalizePath(file, mustWork = FALSE),
     start = start,
     end = end,
+    deleted = !is.na(deleted) & deleted,
     stringsAsFactors = FALSE
   )
 }
 
-changed_lines_of <- function(changes, src_file) {
+# Rows of `changes` for `src_file`. Deletion points only count for functions.
+file_changes <- function(changes, src_file, scope) {
   rows <- changes[changes$file == normalizePath(src_file, mustWork = FALSE), , drop = FALSE]
-  unique(unlist(Map(seq.int, rows$start, rows$end), use.names = FALSE))
+  if (scope == "lines") rows[!rows$deleted, , drop = FALSE] else rows
+}
+
+# Lines whose mutants are kept. For functions, the changed lines are extended
+# to the top-level expressions they touch; a deletion touches one only when it
+# is strictly inside it, so removing a whole function does not touch its
+# neighbours.
+lines_in_scope <- function(rows, parsed, scope) {
+  changed <- rows[!rows$deleted, , drop = FALSE]
+  lines <- as.integer(unlist(Map(seq.int, changed$start, changed$end), use.names = FALSE))
+  if (scope == "lines") {
+    return(unique(lines))
+  }
+  gaps <- rows$start[rows$deleted]
+  srcrefs <- attr(parsed, "srcref")
+  touched <- vapply(srcrefs, function(sr) {
+    any(lines >= sr[1] & lines <= sr[3]) || any(gaps >= sr[1] & gaps < sr[3])
+  }, logical(1))
+  expanded <- lapply(srcrefs[touched], function(sr) seq.int(sr[1], sr[3]))
+  unique(c(lines, as.integer(unlist(expanded))))
 }
 
 overlaps_lines <- function(start_line, end_line, lines) {
@@ -261,7 +309,7 @@ git_changes <- function(from = "HEAD", to = NULL, since = NULL, staged = FALSE,
     keep <- n_lines > 0
     changes <- rbind(changes, data.frame(
       file = untracked[keep], start = rep(1L, sum(keep)), end = n_lines[keep],
-      stringsAsFactors = FALSE
+      deleted = rep(FALSE, sum(keep)), stringsAsFactors = FALSE
     ))
   }
 

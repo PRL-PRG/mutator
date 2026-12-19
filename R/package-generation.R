@@ -29,7 +29,8 @@ list_package_mutation_sources <- function(pkg_dir, exclude_files = NULL,
 }
 
 collect_mutant_specs <- function(r_files, mutation_dir, max_line_deletions,
-                                 operators = NULL, changes = NULL) {
+                                 operators = NULL, changes = NULL,
+                                 changes_scope = "lines") {
   specs <- list()
   for (src in r_files) {
     generated <- mutate_file(
@@ -37,7 +38,8 @@ collect_mutant_specs <- function(r_files, mutation_dir, max_line_deletions,
       out_dir = mutation_dir,
       max_line_deletions = max_line_deletions,
       operators = operators,
-      changes = changes
+      changes = changes,
+      changes_scope = changes_scope
     )
     for (mutant in generated) {
       id <- paste(basename(src), basename(mutant$path), sep = "_")
@@ -109,10 +111,10 @@ generate_package_mutants <- function(pkg_dir, mutation_dir, max_mutants,
                                      target_margin, confidence,
                                      max_line_deletions, r_files,
                                      isolate, test_strategy, operators = NULL,
-                                     changes = NULL) {
+                                     changes = NULL, changes_scope = "lines") {
   started <- Sys.time()
   specs <- collect_mutant_specs(r_files, mutation_dir, max_line_deletions, operators,
-    changes)
+    changes, changes_scope)
   total_generated <- length(specs)
 
   message(sprintf(

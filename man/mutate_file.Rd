@@ -10,7 +10,8 @@ mutate_file(
   max_mutants = NULL,
   max_line_deletions = 5,
   operators = NULL,
-  changes = NULL
+  changes = NULL,
+  changes_scope = c("lines", "functions")
 )
 }
 \arguments{
@@ -40,6 +41,11 @@ When given, only the mutants whose source span overlaps these lines are
 kept, and files without changes are not mutated. Relative paths are resolved against the working
 directory for \code{mutate_file()} and against \code{pkg_dir} for \code{mutate_package()}.
 \code{NULL} (the default) mutates everything.}
+
+\item{changes_scope}{With \code{changes}, which mutants to keep: those on the
+changed lines (\code{"lines"}, the default), or all those in the top-level
+expressions, typically function definitions, that the changes touch
+(\code{"functions"}). The latter also counts lines removed inside a function.}
 }
 \value{
 A list of mutants. Each element contains:

@@ -1,6 +1,6 @@
-ranges <- function(file, start, end) {
+ranges <- function(file, start, end, deleted = FALSE) {
   data.frame(file = file, start = as.integer(start), end = as.integer(end),
-    stringsAsFactors = FALSE)
+    deleted = rep_len(deleted, length(file)), stringsAsFactors = FALSE)
 }
 
 test_that("parse_unified_diff keeps the added and modified lines of a git diff", {
@@ -27,9 +27,12 @@ test_that("parse_unified_diff keeps the added and modified lines of a git diff",
     "-b <- 1",
     "+b <- 2"
   )
+  # The removal at old line 20 is a pure deletion after new line 21; the other
+  # removals are replaced by added lines.
   expect_identical(
     parse_unified_diff(patch),
-    ranges(c("R/a.R", "R/a.R", "R/b.R"), c(3, 31, 1), c(4, 31, 1))
+    ranges(c("R/a.R", "R/a.R", "R/b.R", "R/a.R"), c(3, 31, 1, 21), c(4, 31, 1, 21),
+      deleted = c(FALSE, FALSE, FALSE, TRUE))
   )
 })
 
@@ -382,4 +385,116 @@ test_that("git_changes does not depend on the user's diff settings", {
     as_ranges(git_changes(dir = file.path(repo, "R")), repo),
     ranges("R/a.R", 2, 2), ignore_attr = TRUE
   )
+})
+
+test_that("pure deletions are recorded as the line before the gap", {
+  context_diff <- c(
+    "--- a/R/a.R", "+++ b/R/a.R",
+    "@@ -1,4 +1,3 @@",
+    " a <- 1",
+    "-b <- 2",
+    " c <- 3",
+    " d <- 4"
+  )
+  expect_identical(parse_unified_diff(context_diff), ranges("R/a.R", 1, 1, deleted = TRUE))
+
+  at_top <- c("--- a/R/a.R", "+++ b/R/a.R", "@@ -1 +0,0 @@", "-a <- 1")
+  expect_identical(nrow(parse_unified_diff(at_top)), 0L)
+
+  expect_identical(
+    normalize_changes(data.frame(file = "a.R", start = 1, end = 1), "/x")$deleted,
+    FALSE
+  )
+})
+
+source_lines <- c(
+  "f <- function(x) {",  # 1
+  "  y <- x + 1",        # 2
+  "  y * 2",             # 3
+  "}",                   # 4
+  "g <- function(x) {",  # 5
+  "  x - 1",             # 6
+  "}"                    # 7
+)
+
+test_that("lines_in_scope extends changes to the functions they touch", {
+  parsed <- parse(text = source_lines, keep.source = TRUE)
+  rows <- function(start, deleted = FALSE) {
+    data.frame(file = "a.R", start = start, end = start, deleted = deleted)
+  }
+  expect_identical(lines_in_scope(rows(3), parsed, "lines"), 3L)
+  expect_setequal(lines_in_scope(rows(3), parsed, "functions"), 1:4)
+  # Lines removed inside g (after line 5) touch g ...
+  expect_setequal(lines_in_scope(rows(5, TRUE), parsed, "functions"), 5:7)
+  # ... but a whole function removed between f and g touches neither.
+  expect_length(lines_in_scope(rows(4, TRUE), parsed, "functions"), 0)
+})
+
+test_that("line deletion keeps to a single changed line", {
+  src <- tempfile(fileext = ".R")
+  writeLines(source_lines, src)
+  deleted <- unlist(lapply(1:20, function(seed) {
+    set.seed(seed)
+    m <- delete_line_mutants(src, tempdir(), only_lines = 3L)
+    vapply(m, function(x) x$info$deleted_line, integer(1))
+  }))
+  expect_true(all(deleted == 3L))
+})
+
+test_that("mutate_file keeps whole functions with changes_scope = \"functions\"", {
+  src <- tempfile(fileext = ".R")
+  writeLines(source_lines, src)
+  span <- function(mutants) {
+    range(unlist(lapply(mutants, function(m) c(m$loc$start_line, m$loc$end_line))))
+  }
+
+  in_f <- data.frame(file = src, start = 3, end = 3)
+  lines <- suppressMessages(mutate_file(src, tempfile("mut_"), changes = in_f))
+  functions <- suppressMessages(mutate_file(src, tempfile("mut_"), changes = in_f,
+    changes_scope = "functions"))
+  expect_identical(span(lines), c(3L, 3L))
+  expect_gt(length(functions), length(lines))
+  expect_true(all(span(functions) >= 1L & span(functions) <= 4L))
+
+  in_g <- data.frame(file = src, start = 5, end = 5, deleted = TRUE)
+  expect_length(mutate_file(src, tempfile("mut_"), changes = in_g), 0)
+  removed <- suppressMessages(mutate_file(src, tempfile("mut_"), changes = in_g,
+    changes_scope = "functions"))
+  expect_gt(length(removed), 0)
+  expect_true(all(span(removed) >= 5L))
+})
+
+test_that("mutate_package uses a deletion inside a function in the functions scope", {
+  skip_if(Sys.which("git") == "")
+  repo <- make_git_repo(list(
+    "DESCRIPTION" = c("Package: delPkg", "Version: 0.1.0", "Title: T",
+      "Description: T.", "Author: A", "License: MIT"),
+    "NAMESPACE" = "exportPattern(\"^[[:alpha:]]+\")",
+    "R/a.R" = source_lines,
+    "tests/testthat/test-a.R" = "test_that('f', expect_equal(f(1), 4))"
+  ))
+  on.exit(unlink(repo, recursive = TRUE, force = TRUE), add = TRUE)
+  write_files(repo, list("R/a.R" = source_lines[-2]))
+
+  local_mocked_bindings(
+    run_package_baseline = function(...) list(elapsed = 1, coverage_map = NULL),
+    run_mutant_jobs = function(ids, start_one, workers) lapply(ids, function(...) TRUE)
+  )
+  changes <- git_changes(dir = repo)
+  expect_identical(as_ranges(changes, repo), ranges("R/a.R", 1, 1, deleted = TRUE),
+    ignore_attr = TRUE)
+
+  expect_message(
+    mutate_package(repo, cores = 1, coverage_guided = FALSE, changes = changes),
+    "nothing to mutate"
+  )
+  expect_message(
+    result <- mutate_package(repo, cores = 1, coverage_guided = FALSE, changes = changes,
+      changes_scope = "functions"),
+    "Scope: +functions with changes only"
+  )
+  expect_identical(result$changes_scope, "functions")
+  starts <- vapply(result$package_mutants, function(m) m$mutation_loc$start_line, integer(1))
+  expect_gt(length(starts), 0)
+  expect_true(all(starts <= 3L))
 })

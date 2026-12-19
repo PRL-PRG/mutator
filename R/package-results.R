@@ -244,7 +244,11 @@ report_package_mutation_result <- function(result, pkg_dir,
   message("")
   message("Mutation Testing Summary:")
   if (!is.null(result$changes)) {
-    message("  Scope:            changed lines only")
+    message(if (identical(result$changes_scope, "functions")) {
+      "  Scope:            functions with changes only"
+    } else {
+      "  Scope:            changed lines only"
+    })
   }
   message(sprintf("  Total mutants:    %d", counts$total))
   message(sprintf("  Killed:           %d", counts$killed))

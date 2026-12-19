@@ -14,7 +14,11 @@
   unified diff with the new `diff_changes()`, or taken from git with the new
   `git_changes()` (e.g. `git_changes(since = "main")` for a branch).  When no
   R file changed, `mutate_package()` stops before running the test suite.
+  With `changes_scope = "functions"`, all the mutants of the functions that
+  the changes touch are kept.
 - The mutation score is `NA`, not 0, when no mutant was tested.
+- Line-deletion mutants could delete a line outside the allowed ones when only
+  one line was allowed.
 
 # mutator 0.3.1
 

@@ -15,7 +15,9 @@ repository root where the diff was made. Defaults to the working directory.}
 }
 \value{
 A data frame with one row per range of changed lines, and columns
-\code{file} (absolute path), \code{start}, and \code{end}.
+\code{file} (absolute path), \code{start}, \code{end}, and \code{deleted}. Rows with
+\code{deleted = TRUE} mark where lines were removed, between \code{start} and the
+next line; only \code{changes_scope = "functions"} uses them.
 }
 \description{
 Reads a unified diff, such as the output of \verb{git diff}, \code{diff -u}, or a

@@ -38,7 +38,7 @@ delete_line_mutants <- function(src_file,
   }
 
   mutants <- list()
-  candidate_lines <- sample(valid_lines)
+  candidate_lines <- valid_lines[sample.int(length(valid_lines))]
   for (idx in candidate_lines) {
     if (length(mutants) >= count) {
       break
@@ -130,6 +130,10 @@ report_skipped_mutants <- function(skipped, file_name) {
 #'   kept, and files without changes are not mutated. Relative paths are resolved against the working
 #'   directory for `mutate_file()` and against `pkg_dir` for `mutate_package()`.
 #'   `NULL` (the default) mutates everything.
+#' @param changes_scope With `changes`, which mutants to keep: those on the
+#'   changed lines (`"lines"`, the default), or all those in the top-level
+#'   expressions, typically function definitions, that the changes touch
+#'   (`"functions"`). The latter also counts lines removed inside a function.
 #'
 #' @return A list of mutants. Each element contains:
 #' \describe{
@@ -150,7 +154,8 @@ report_skipped_mutants <- function(skipped, file_name) {
 #' @export
 mutate_file <- function(src_file, out_dir, max_mutants = NULL,
                         max_line_deletions = 5, operators = NULL,
-                        changes = NULL) {
+                        changes = NULL, changes_scope = c("lines", "functions")) {
+  changes_scope <- match.arg(changes_scope)
   operators <- resolve_operators(operators)
   max_mutants <- normalize_max_mutants(max_mutants)
   max_line_deletions <- normalize_max_mutants(max_line_deletions, "max_line_deletions")
@@ -158,10 +163,10 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
     stop("`max_line_deletions` must be a single non-negative whole number.", call. = FALSE)
   }
 
-  changed_lines <- NULL
+  rows <- NULL
   if (!is.null(changes)) {
-    changed_lines <- changed_lines_of(normalize_changes(changes, getwd()), src_file)
-    if (length(changed_lines) == 0) {
+    rows <- file_changes(normalize_changes(changes, getwd()), src_file, changes_scope)
+    if (nrow(rows) == 0) {
       return(list())
     }
   }
@@ -187,6 +192,7 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
   if (is.null(attr(parsed, "srcref"))) {
     attr(parsed, "srcref") <- lapply(parsed, function(x) c(1L, 1L, 1L, 1L))
   }
+  changed_lines <- if (!is.null(rows)) lines_in_scope(rows, parsed, changes_scope)
 
   raw_mutations <- tryCatch(
     .Call(C_mutate_file, parsed, operators),
@@ -458,8 +464,8 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
 #'   returned `package_mutants`. Use `Inf` to print every survivor. Default 50.
 #' @inheritParams mutate_file
 #'
-#' @return An invisible list with four components, and a fifth, `changes`,
-#'   when `changes` is given:
+#' @return An invisible list with four components, and two more, `changes`
+#'   and `changes_scope`, when `changes` is given:
 #' \describe{
 #'   \item{`package_mutants`}{Named list with mutant path, mutation info, status,
 #'   and optional equivalence flags.}
@@ -475,6 +481,7 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
 #'   `operator`, `tested`, `killed`, `hanged`, `survived` and `mutation_score`.}
 #'   \item{`changes`}{The changed lines the mutants were restricted to, with
 #'   absolute paths.}
+#'   \item{`changes_scope`}{`"lines"` or `"functions"`.}
 #' }
 #'
 #' @examples
@@ -516,8 +523,9 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
                            coverage_backend = c("record_tests", "per_file"),
                            target_margin = NULL, confidence = 0.95,
                            max_show = 50L, operators = NULL,
-                           changes = NULL) {
+                           changes = NULL, changes_scope = c("lines", "functions")) {
   strategy <- match.arg(strategy)
+  changes_scope <- match.arg(changes_scope)
   operators <- resolve_operators(operators)
   # Number of surviving mutants to print to the console (the rest remain in the
   # returned `package_mutants`). `Inf` prints them all.
@@ -570,6 +578,9 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
 
   pkg_dir <- normalizePath(pkg_dir, mustWork = TRUE)
   changes <- normalize_changes(changes, pkg_dir)
+  if (!is.null(changes) && changes_scope == "lines") {
+    changes <- changes[!changes$deleted, , drop = FALSE]
+  }
   r_files <- list_package_mutation_sources(pkg_dir, exclude_files, changes)
   if (!is.null(changes) && length(r_files) == 0) {
     message("No changed lines in the package's R files: nothing to mutate.")
@@ -580,6 +591,7 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
         equivalence_detection = 0)
     )
     result$changes <- changes
+    result$changes_scope <- changes_scope
     return(invisible(result))
   }
   if (is.null(mutation_dir)) {
@@ -630,7 +642,8 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
     isolate = isolate,
     test_strategy = test_strategy,
     operators = operators,
-    changes = changes
+    changes = changes,
+    changes_scope = changes_scope
   )
   mutants <- generation$mutants
   total_generated <- generation$total_generated
@@ -700,7 +713,10 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
     timing = timing,
     full_log = isFullLog
   )
-  result$changes <- changes
+  if (!is.null(changes)) {
+    result$changes <- changes
+    result$changes_scope <- changes_scope
+  }
   report_package_mutation_result(
     result,
     pkg_dir = pkg_dir,

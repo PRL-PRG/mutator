@@ -25,7 +25,8 @@ mutate_package(
   confidence = 0.95,
   max_show = 50L,
   operators = NULL,
-  changes = NULL
+  changes = NULL,
+  changes_scope = c("lines", "functions")
 )
 }
 \arguments{
@@ -172,10 +173,15 @@ When given, only the mutants whose source span overlaps these lines are
 kept, and files without changes are not mutated. Relative paths are resolved against the working
 directory for \code{mutate_file()} and against \code{pkg_dir} for \code{mutate_package()}.
 \code{NULL} (the default) mutates everything.}
+
+\item{changes_scope}{With \code{changes}, which mutants to keep: those on the
+changed lines (\code{"lines"}, the default), or all those in the top-level
+expressions, typically function definitions, that the changes touch
+(\code{"functions"}). The latter also counts lines removed inside a function.}
 }
 \value{
-An invisible list with four components, and a fifth, \code{changes},
-when \code{changes} is given:
+An invisible list with four components, and two more, \code{changes}
+and \code{changes_scope}, when \code{changes} is given:
 \describe{
 \item{\code{package_mutants}}{Named list with mutant path, mutation info, status,
 and optional equivalence flags.}
@@ -191,6 +197,7 @@ vector, or \code{NULL} when no sampling occurred), \code{confidence}, and
 \code{operator}, \code{tested}, \code{killed}, \code{hanged}, \code{survived} and \code{mutation_score}.}
 \item{\code{changes}}{The changed lines the mutants were restricted to, with
 absolute paths.}
+\item{\code{changes_scope}}{\code{"lines"} or \code{"functions"}.}
 }
 }
 \description{
