@@ -41,6 +41,7 @@
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="development version" id="mutator-development-version">mutator (development version)<a class="anchor" aria-label="anchor" href="#mutator-development-version"></a></h2>
 <ul><li>Fewer dependencies: covr is now suggested (without it, coverage-guided selection is skipped), httr is replaced by curl, and future and furrr by the parallel package.</li>
+<li>Mutants now run from the main R session, which starts each mutant’s install and test processes and waits on all of them at once, instead of from worker processes. The same code runs on every platform, including Windows and the RStudio console, and the timeout calibration now also runs there. A progress bar is shown in interactive sessions (option <code>mutator.progress</code>), and a timeout also kills the processes the tests started.</li>
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.3.1" id="mutator-031">mutator 0.3.1<a class="anchor" aria-label="anchor" href="#mutator-031"></a></h2><p class="text-muted">CRAN release: 2026-11-17</p>

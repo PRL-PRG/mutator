@@ -204,8 +204,8 @@ timeout is <code>max(contended_baseline * 1.5, 5s)</code>. This
 self-calibrates to the machine, the chosen parallelism, and the
 package’s real load/compile cost, avoiding manual tuning. Pass
 <code>timeout_seconds</code> to override it entirely.</p>
-<p>When <code>cores = 1</code>, or when forking is unavailable, the
-timing for the baseline suite is used.</p>
+<p>When <code>cores = 1</code>, the timing for the baseline suite is
+used.</p>
 </div>
 <div class="section level2">
 <h2 id="cran-mode-test-selection">CRAN mode (test selection)<a class="anchor" aria-label="anchor" href="#cran-mode-test-selection"></a>
@@ -307,11 +307,12 @@ you see parallel-only <code>KILLED</code>/<code>HANG</code> results.</p>
 <div class="section level3">
 <h3 id="progress-bar">Progress bar<a class="anchor" aria-label="anchor" href="#progress-bar"></a>
 </h3>
-<p>When the optional <a href="https://cran.r-project.org/package=pbmcapply" class="external-link"><code>pbmcapply</code></a>
-package is installed, the multi-core test run shows a live progress
-bar.</p>
+<p>In an interactive session, the mutant test run shows a progress bar,
+on every platform and whatever <code>cores</code> is. Set the
+<code>mutator.progress</code> option to choose yourself, for instance to
+get it in a script or to hide it:</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"pbmcapply"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">options</a></span><span class="op">(</span>mutator.progress <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
 </div>
 </div>
 <div class="section level2">

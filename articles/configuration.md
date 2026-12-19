@@ -162,8 +162,7 @@ machine, the chosen parallelism, and the package’s real load/compile
 cost, avoiding manual tuning. Pass `timeout_seconds` to override it
 entirely.
 
-When `cores = 1`, or when forking is unavailable, the timing for the
-baseline suite is used.
+When `cores = 1`, the timing for the baseline suite is used.
 
 ## CRAN mode (test selection)
 
@@ -264,13 +263,14 @@ package’s tests are not hermetic and you see parallel-only
 
 ### Progress bar
 
-When the optional
-[`pbmcapply`](https://cran.r-project.org/package=pbmcapply) package is
-installed, the multi-core test run shows a live progress bar.
+In an interactive session, the mutant test run shows a progress bar, on
+every platform and whatever `cores` is. Set the `mutator.progress`
+option to choose yourself, for instance to get it in a script or to hide
+it:
 
 ``` r
 
-install.packages("pbmcapply")
+options(mutator.progress = TRUE)
 ```
 
 ## Excluding code from mutation
