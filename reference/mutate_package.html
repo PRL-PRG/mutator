@@ -265,7 +265,8 @@ directory for <code><a href="mutate_file.html">mutate_file()</a></code> and agai
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>An invisible list with four components:</p><dl><dt><code>package_mutants</code></dt>
+    <p>An invisible list with four components, and a fifth, <code>changes</code>,
+when <code>changes</code> is given:</p><dl><dt><code>package_mutants</code></dt>
 <dd><p>Named list with mutant path, mutation info, status,
 and optional equivalence flags.</p></dd>
 
@@ -279,10 +280,15 @@ and optional equivalence flags.</p></dd>
 
 <dt><code>summary</code></dt>
 <dd><p>Named list with <code>generated</code>, <code>tested</code>, <code>killed</code>, <code>hanged</code>,
-<code>survived</code>, <code>mutation_score</code>, <code>mutation_score_ci</code> (a length-2 percentage
+<code>survived</code>, <code>mutation_score</code> (<code>NA</code> when no mutant was tested),
+<code>mutation_score_ci</code> (a length-2 percentage
 vector, or <code>NULL</code> when no sampling occurred), <code>confidence</code>, and
 <code>by_operator</code>, a data frame with one row per mutation operator and columns
 <code>operator</code>, <code>tested</code>, <code>killed</code>, <code>hanged</code>, <code>survived</code> and <code>mutation_score</code>.</p></dd>
+
+<dt><code>changes</code></dt>
+<dd><p>The changed lines the mutants were restricted to, with
+absolute paths.</p></dd>
 
 
 </dl></div>
@@ -333,7 +339,7 @@ package through the slower installed-tests path for comparison).</p>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   <span style="color: #00BBBB; font-weight: bold;">R/add.R:1</span>   '+' -&gt; '-'</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>     &gt; <span style="color: #555555;">1</span> | <span style="color: #BB0000;">add &lt;- function(x, y) x + y</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Timing (seconds):</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   Baseline run:          1.2</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   Baseline run:          1.1</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Mutant generation:     0.0</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Test execution:        0.8</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Equivalence detection: 0.0</span>

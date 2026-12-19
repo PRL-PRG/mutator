@@ -21,7 +21,11 @@
   [`diff_changes()`](https://prl-prg.github.io/mutator/reference/diff_changes.md),
   or taken from git with the new
   [`git_changes()`](https://prl-prg.github.io/mutator/reference/git_changes.md)
-  (e.g. `git_changes(since = "main")` for a branch).
+  (e.g. `git_changes(since = "main")` for a branch). When no R file
+  changed,
+  [`mutate_package()`](https://prl-prg.github.io/mutator/reference/mutate_package.md)
+  stops before running the test suite.
+- The mutation score is `NA`, not 0, when no mutant was tested.
 
 ## mutator 0.3.1
 

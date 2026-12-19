@@ -242,7 +242,8 @@ mutate_package(
 
 ## Value
 
-An invisible list with four components:
+An invisible list with four components, and a fifth, `changes`, when
+`changes` is given:
 
 - `package_mutants`:
 
@@ -262,11 +263,15 @@ An invisible list with four components:
 - `summary`:
 
   Named list with `generated`, `tested`, `killed`, `hanged`, `survived`,
-  `mutation_score`, `mutation_score_ci` (a length-2 percentage vector,
-  or `NULL` when no sampling occurred), `confidence`, and `by_operator`,
-  a data frame with one row per mutation operator and columns
-  `operator`, `tested`, `killed`, `hanged`, `survived` and
-  `mutation_score`.
+  `mutation_score` (`NA` when no mutant was tested), `mutation_score_ci`
+  (a length-2 percentage vector, or `NULL` when no sampling occurred),
+  `confidence`, and `by_operator`, a data frame with one row per
+  mutation operator and columns `operator`, `tested`, `killed`,
+  `hanged`, `survived` and `mutation_score`.
+
+- `changes`:
+
+  The changed lines the mutants were restricted to, with absolute paths.
 
 ## Details
 
@@ -329,7 +334,7 @@ result <- mutate_package(pkg, cores = 1, max_mutants = 1, timeout_seconds = 10)
 #>   R/add.R:1   '+' -> '-'
 #>     > 1 | add <- function(x, y) x + y
 #> Timing (seconds):
-#>   Baseline run:          1.2
+#>   Baseline run:          1.1
 #>   Mutant generation:     0.0
 #>   Test execution:        0.8
 #>   Equivalence detection: 0.0
