@@ -12,6 +12,13 @@
   now also runs there. A progress bar is shown in interactive sessions
   (option `mutator.progress`), and a timeout also kills the processes
   the tests started.
+- New `changes` argument of
+  [`mutate_package()`](https://prl-prg.github.io/mutator/reference/mutate_package.md)
+  and
+  [`mutate_file()`](https://prl-prg.github.io/mutator/reference/mutate_file.md)
+  to mutate only changed lines, given as a data frame of line ranges or
+  read from a unified diff with the new
+  [`diff_changes()`](https://prl-prg.github.io/mutator/reference/diff_changes.md).
 
 ## mutator 0.3.1
 

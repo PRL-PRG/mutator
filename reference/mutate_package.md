@@ -27,7 +27,8 @@ mutate_package(
   target_margin = NULL,
   confidence = 0.95,
   max_show = 50L,
-  operators = NULL
+  operators = NULL,
+  changes = NULL
 )
 ```
 
@@ -225,6 +226,18 @@ mutate_package(
   `mutator.operators`, or `"default"` if it is unset. See
   [`mutation_operators()`](https://prl-prg.github.io/mutator/reference/mutation_operators.md).
 
+- changes:
+
+  Optional data frame of changed lines, with columns `file`, `start`,
+  and `end`, as returned by
+  [`diff_changes()`](https://prl-prg.github.io/mutator/reference/diff_changes.md).
+  When given, only the mutants whose source span overlaps these lines
+  are kept, and files without changes are not mutated. Relative paths
+  are resolved against the working directory for
+  [`mutate_file()`](https://prl-prg.github.io/mutator/reference/mutate_file.md)
+  and against `pkg_dir` for `mutate_package()`. `NULL` (the default)
+  mutates everything.
+
 ## Value
 
 An invisible list with four components:
@@ -314,7 +327,7 @@ result <- mutate_package(pkg, cores = 1, max_mutants = 1, timeout_seconds = 10)
 #>   R/add.R:1   '+' -> '-'
 #>     > 1 | add <- function(x, y) x + y
 #> Timing (seconds):
-#>   Baseline run:          1.2
+#>   Baseline run:          1.1
 #>   Mutant generation:     0.0
 #>   Test execution:        0.8
 #>   Equivalence detection: 0.0

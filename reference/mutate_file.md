@@ -12,7 +12,8 @@ mutate_file(
   out_dir,
   max_mutants = NULL,
   max_line_deletions = 5,
-  operators = NULL
+  operators = NULL,
+  changes = NULL
 )
 ```
 
@@ -48,6 +49,18 @@ mutate_file(
   `mutator.operators`, or `"default"` if it is unset. See
   [`mutation_operators()`](https://prl-prg.github.io/mutator/reference/mutation_operators.md).
 
+- changes:
+
+  Optional data frame of changed lines, with columns `file`, `start`,
+  and `end`, as returned by
+  [`diff_changes()`](https://prl-prg.github.io/mutator/reference/diff_changes.md).
+  When given, only the mutants whose source span overlaps these lines
+  are kept, and files without changes are not mutated. Relative paths
+  are resolved against the working directory for `mutate_file()` and
+  against `pkg_dir` for
+  [`mutate_package()`](https://prl-prg.github.io/mutator/reference/mutate_package.md).
+  `NULL` (the default) mutates everything.
+
 ## Value
 
 A list of mutants. Each element contains:
@@ -80,7 +93,7 @@ single argument). A message gives their number per file.
 src <- tempfile(fileext = ".R")
 writeLines("add <- function(x, y) x + y", src)
 mutants <- mutate_file(src, out_dir = tempfile("mutations_"), max_mutants = 1)
-#> Generated 1 AST-based mutants for file1867aa54363.R
+#> Generated 1 AST-based mutants for file184b3e003761.R
 length(mutants)
 #> [1] 1
 ```

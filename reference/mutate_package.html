@@ -68,7 +68,8 @@ tests against each mutant in parallel, and summarizes mutation outcomes.</p>
 <span>  target_margin <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  confidence <span class="op">=</span> <span class="fl">0.95</span>,</span>
 <span>  max_show <span class="op">=</span> <span class="fl">50L</span>,</span>
-<span>  operators <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  operators <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  changes <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -252,6 +253,15 @@ operator ids and families, read left to right, where a <code>-</code> prefix rem
 <code>mutator.operators</code>, or <code>"default"</code> if it is unset. See
 <code><a href="mutation_operators.html">mutation_operators()</a></code>.</p></dd>
 
+
+<dt id="arg-changes">changes<a class="anchor" aria-label="anchor" href="#arg-changes"></a></dt>
+<dd><p>Optional data frame of changed lines, with columns <code>file</code>,
+<code>start</code>, and <code>end</code>, as returned by <code><a href="diff_changes.html">diff_changes()</a></code>. When given, only the
+mutants whose source span overlaps these lines are kept, and files without
+changes are not mutated. Relative paths are resolved against the working
+directory for <code><a href="mutate_file.html">mutate_file()</a></code> and against <code>pkg_dir</code> for <code>mutate_package()</code>.
+<code>NULL</code> (the default) mutates everything.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -323,7 +333,7 @@ package through the slower installed-tests path for comparison).</p>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   <span style="color: #00BBBB; font-weight: bold;">R/add.R:1</span>   '+' -&gt; '-'</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>     &gt; <span style="color: #555555;">1</span> | <span style="color: #BB0000;">add &lt;- function(x, y) x + y</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Timing (seconds):</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   Baseline run:          1.2</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   Baseline run:          1.1</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Mutant generation:     0.0</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Test execution:        0.8</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Equivalence detection: 0.0</span>
