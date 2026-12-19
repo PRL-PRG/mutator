@@ -147,7 +147,7 @@ build_package_mutation_result <- function(mutants, execution_results,
   mutation_score <- if (counts$total > 0) {
     100 * counts$killed / counts$total
   } else {
-    0
+    NA_real_
   }
   score_ci <- if (counts$total > 0 && total_generated > counts$total) {
     wilson_ci(counts$killed, counts$total, confidence)
@@ -184,6 +184,8 @@ format_mutation_score_line <- function(summary) {
       summary$tested,
       summary$generated
     )
+  } else if (is.na(summary$mutation_score)) {
+    "  Mutation Score:   none (no mutant tested)"
   } else {
     sprintf("  Mutation Score:   %.2f%%", summary$mutation_score)
   }
@@ -241,6 +243,9 @@ report_package_mutation_result <- function(result, pkg_dir,
   score_line <- format_mutation_score_line(result$summary)
   message("")
   message("Mutation Testing Summary:")
+  if (!is.null(result$changes)) {
+    message("  Scope:            changed lines only")
+  }
   message(sprintf("  Total mutants:    %d", counts$total))
   message(sprintf("  Killed:           %d", counts$killed))
   message(sprintf("  Hanged:           %d", counts$hanged))

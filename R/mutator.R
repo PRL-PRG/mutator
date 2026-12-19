@@ -458,7 +458,8 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
 #'   returned `package_mutants`. Use `Inf` to print every survivor. Default 50.
 #' @inheritParams mutate_file
 #'
-#' @return An invisible list with four components:
+#' @return An invisible list with four components, and a fifth, `changes`,
+#'   when `changes` is given:
 #' \describe{
 #'   \item{`package_mutants`}{Named list with mutant path, mutation info, status,
 #'   and optional equivalence flags.}
@@ -467,10 +468,13 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
 #'   \item{`timing`}{Named list of phase durations in seconds: `baseline`,
 #'   `generation`, `test_execution`, and `equivalence_detection`.}
 #'   \item{`summary`}{Named list with `generated`, `tested`, `killed`, `hanged`,
-#'   `survived`, `mutation_score`, `mutation_score_ci` (a length-2 percentage
+#'   `survived`, `mutation_score` (`NA` when no mutant was tested),
+#'   `mutation_score_ci` (a length-2 percentage
 #'   vector, or `NULL` when no sampling occurred), `confidence`, and
 #'   `by_operator`, a data frame with one row per mutation operator and columns
 #'   `operator`, `tested`, `killed`, `hanged`, `survived` and `mutation_score`.}
+#'   \item{`changes`}{The changed lines the mutants were restricted to, with
+#'   absolute paths.}
 #' }
 #'
 #' @examples
@@ -566,6 +570,18 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
 
   pkg_dir <- normalizePath(pkg_dir, mustWork = TRUE)
   changes <- normalize_changes(changes, pkg_dir)
+  r_files <- list_package_mutation_sources(pkg_dir, exclude_files, changes)
+  if (!is.null(changes) && length(r_files) == 0) {
+    message("No changed lines in the package's R files: nothing to mutate.")
+    result <- build_package_mutation_result(
+      mutants = list(), execution_results = list(), equivalence_info = list(),
+      total_generated = 0L, confidence = confidence,
+      timing = list(baseline = 0, generation = 0, test_execution = 0,
+        equivalence_detection = 0)
+    )
+    result$changes <- changes
+    return(invisible(result))
+  }
   if (is.null(mutation_dir)) {
     mutation_dir <- tempfile("mutations_")
     dir.create(mutation_dir)
@@ -610,7 +626,7 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
     target_margin = target_margin,
     confidence = confidence,
     max_line_deletions = max_line_deletions,
-    exclude_files = exclude_files,
+    r_files = r_files,
     isolate = isolate,
     test_strategy = test_strategy,
     operators = operators,
@@ -684,6 +700,7 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
     timing = timing,
     full_log = isFullLog
   )
+  result$changes <- changes
   report_package_mutation_result(
     result,
     pkg_dir = pkg_dir,

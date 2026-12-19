@@ -107,11 +107,10 @@ materialize_mutant_packages <- function(specs, pkg_dir, isolate, test_strategy) 
 
 generate_package_mutants <- function(pkg_dir, mutation_dir, max_mutants,
                                      target_margin, confidence,
-                                     max_line_deletions, exclude_files,
+                                     max_line_deletions, r_files,
                                      isolate, test_strategy, operators = NULL,
                                      changes = NULL) {
   started <- Sys.time()
-  r_files <- list_package_mutation_sources(pkg_dir, exclude_files, changes)
   specs <- collect_mutant_specs(r_files, mutation_dir, max_line_deletions, operators,
     changes)
   total_generated <- length(specs)

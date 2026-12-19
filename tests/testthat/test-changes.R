@@ -187,12 +187,40 @@ test_that("mutate_package only mutates the changed files and lines", {
   expect_true(all(vapply(locs, function(l) basename(l$file_path) == "a.R", logical(1))))
   expect_true(all(vapply(locs, function(l) l$start_line == 3L, logical(1))))
 
+  expect_identical(result$changes$file,
+    normalizePath(file.path(pkg_dir, "R", "a.R"), mustWork = FALSE))
+})
+
+test_that("mutate_package stops before the baseline when no R file changed", {
+  temp_dir <- tempfile()
+  dir.create(temp_dir)
+  on.exit(unlink(temp_dir, recursive = TRUE))
+  pkg_dir <- make_exclusion_pkg(temp_dir, "noChangesPkg",
+    r_files = list("a.R" = "a <- function(x) x + 1"),
+    test_files = list("test-a.R" = "test_that('a', expect_equal(a(1), 2))"))
+
+  local_mocked_bindings(run_package_baseline = function(...) stop("should not run"))
   expect_message(
-    none <- mutate_package(pkg_dir, cores = 1, coverage_guided = FALSE,
+    none <- mutate_package(pkg_dir, cores = 1,
       changes = data.frame(file = "tests/testthat/test-a.R", start = 1, end = 1)),
-    "0 of 2 R file\\(s\\) have changes"
+    "nothing to mutate"
   )
   expect_length(none$package_mutants, 0)
+  expect_identical(none$summary$tested, 0L)
+  expect_identical(none$summary$mutation_score, NA_real_)
+  expect_s3_class(none$changes, "data.frame")
+})
+
+test_that("the summary reports the scope and a missing score", {
+  summary <- list(mutation_score = NA_real_, mutation_score_ci = NULL)
+  expect_match(format_mutation_score_line(summary), "none \\(no mutant tested\\)")
+
+  result <- build_package_mutation_result(list(), list(), list(), 0L, 0.95,
+    timing = list(baseline = 0, generation = 0, test_execution = 0,
+      equivalence_detection = 0))
+  result$changes <- data.frame(file = "a.R", start = 1L, end = 1L)
+  expect_message(report_package_mutation_result(result, pkg_dir = "."),
+    "Scope: +changed lines only")
 })
 
 # A throwaway git repository with a commit of `files` (named list of lines).

@@ -174,7 +174,8 @@ directory for \code{mutate_file()} and against \code{pkg_dir} for \code{mutate_p
 \code{NULL} (the default) mutates everything.}
 }
 \value{
-An invisible list with four components:
+An invisible list with four components, and a fifth, \code{changes},
+when \code{changes} is given:
 \describe{
 \item{\code{package_mutants}}{Named list with mutant path, mutation info, status,
 and optional equivalence flags.}
@@ -183,10 +184,13 @@ and optional equivalence flags.}
 \item{\code{timing}}{Named list of phase durations in seconds: \code{baseline},
 \code{generation}, \code{test_execution}, and \code{equivalence_detection}.}
 \item{\code{summary}}{Named list with \code{generated}, \code{tested}, \code{killed}, \code{hanged},
-\code{survived}, \code{mutation_score}, \code{mutation_score_ci} (a length-2 percentage
+\code{survived}, \code{mutation_score} (\code{NA} when no mutant was tested),
+\code{mutation_score_ci} (a length-2 percentage
 vector, or \code{NULL} when no sampling occurred), \code{confidence}, and
 \code{by_operator}, a data frame with one row per mutation operator and columns
 \code{operator}, \code{tested}, \code{killed}, \code{hanged}, \code{survived} and \code{mutation_score}.}
+\item{\code{changes}}{The changed lines the mutants were restricted to, with
+absolute paths.}
 }
 }
 \description{

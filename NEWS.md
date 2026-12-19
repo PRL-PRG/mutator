@@ -12,7 +12,9 @@
 - New `changes` argument of `mutate_package()` and `mutate_file()` to mutate
   only changed lines, given as a data frame of line ranges, read from a
   unified diff with the new `diff_changes()`, or taken from git with the new
-  `git_changes()` (e.g. `git_changes(since = "main")` for a branch).
+  `git_changes()` (e.g. `git_changes(since = "main")` for a branch).  When no
+  R file changed, `mutate_package()` stops before running the test suite.
+- The mutation score is `NA`, not 0, when no mutant was tested.
 
 # mutator 0.3.1
 
