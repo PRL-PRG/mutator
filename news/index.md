@@ -16,9 +16,12 @@
   [`mutate_package()`](https://prl-prg.github.io/mutator/reference/mutate_package.md)
   and
   [`mutate_file()`](https://prl-prg.github.io/mutator/reference/mutate_file.md)
-  to mutate only changed lines, given as a data frame of line ranges or
+  to mutate only changed lines, given as a data frame of line ranges,
   read from a unified diff with the new
-  [`diff_changes()`](https://prl-prg.github.io/mutator/reference/diff_changes.md).
+  [`diff_changes()`](https://prl-prg.github.io/mutator/reference/diff_changes.md),
+  or taken from git with the new
+  [`git_changes()`](https://prl-prg.github.io/mutator/reference/git_changes.md)
+  (e.g. `git_changes(since = "main")` for a branch).
 
 ## mutator 0.3.1
 

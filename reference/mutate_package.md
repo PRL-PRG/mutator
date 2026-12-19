@@ -230,6 +230,8 @@ mutate_package(
 
   Optional data frame of changed lines, with columns `file`, `start`,
   and `end`, as returned by
+  [`git_changes()`](https://prl-prg.github.io/mutator/reference/git_changes.md)
+  or
   [`diff_changes()`](https://prl-prg.github.io/mutator/reference/diff_changes.md).
   When given, only the mutants whose source span overlaps these lines
   are kept, and files without changes are not mutated. Relative paths
@@ -327,7 +329,7 @@ result <- mutate_package(pkg, cores = 1, max_mutants = 1, timeout_seconds = 10)
 #>   R/add.R:1   '+' -> '-'
 #>     > 1 | add <- function(x, y) x + y
 #> Timing (seconds):
-#>   Baseline run:          1.1
+#>   Baseline run:          1.2
 #>   Mutant generation:     0.0
 #>   Test execution:        0.8
 #>   Equivalence detection: 0.0

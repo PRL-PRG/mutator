@@ -53,6 +53,8 @@ mutate_file(
 
   Optional data frame of changed lines, with columns `file`, `start`,
   and `end`, as returned by
+  [`git_changes()`](https://prl-prg.github.io/mutator/reference/git_changes.md)
+  or
   [`diff_changes()`](https://prl-prg.github.io/mutator/reference/diff_changes.md).
   When given, only the mutants whose source span overlaps these lines
   are kept, and files without changes are not mutated. Relative paths
@@ -93,7 +95,7 @@ single argument). A message gives their number per file.
 src <- tempfile(fileext = ".R")
 writeLines("add <- function(x, y) x + y", src)
 mutants <- mutate_file(src, out_dir = tempfile("mutations_"), max_mutants = 1)
-#> Generated 1 AST-based mutants for file184b3e003761.R
+#> Generated 1 AST-based mutants for file1893311c311f.R
 length(mutants)
 #> [1] 1
 ```

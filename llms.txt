@@ -350,6 +350,8 @@ test suite can be frustrating!
   : Changed Lines from a Unified Diff
 - [`get_openai_config()`](https://prl-prg.github.io/mutator/reference/get_openai_config.md)
   : Get OpenAI API configuration
+- [`git_changes()`](https://prl-prg.github.io/mutator/reference/git_changes.md)
+  : Changed Lines from git
 - [`identify_equivalent_mutants()`](https://prl-prg.github.io/mutator/reference/identify_equivalent_mutants.md)
   : Identify equivalent mutants using OpenAI API
 - [`mutate_file()`](https://prl-prg.github.io/mutator/reference/mutate_file.md)
