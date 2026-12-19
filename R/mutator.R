@@ -4,7 +4,8 @@ delete_line_mutants <- function(src_file,
                                 file_base = NULL,
                                 max_del = 5,
                                 start_idx = 1,
-                                exclude_lines = integer()) {
+                                exclude_lines = integer(),
+                                only_lines = NULL) {
   if (is.null(file_base)) file_base <- basename(src_file)
   if (length(max_del) == 1L && !is.na(max_del) && max_del <= 0) {
     return(list())
@@ -22,6 +23,12 @@ delete_line_mutants <- function(src_file,
   # line-deletion mutants are addressed by exact line index).
   if (length(exclude_lines) > 0) {
     valid_lines <- setdiff(valid_lines, as.integer(exclude_lines))
+  }
+  if (!is.null(only_lines)) {
+    valid_lines <- intersect(valid_lines, as.integer(only_lines))
+    if (length(valid_lines) == 0) {
+      return(list())
+    }
   }
 
   count <- min(max_del, length(valid_lines))
@@ -117,6 +124,12 @@ report_skipped_mutants <- function(skipped, file_name) {
 #'   (e.g. `c("default", "seq_idiom", "-bool_flip")`). `NULL` uses the option
 #'   `mutator.operators`, or `"default"` if it is unset. See
 #'   [mutation_operators()].
+#' @param changes Optional data frame of changed lines, with columns `file`,
+#'   `start`, and `end`, as returned by [diff_changes()]. When given, only the
+#'   mutants whose source span overlaps these lines are kept, and files without
+#'   changes are not mutated. Relative paths are resolved against the working
+#'   directory for `mutate_file()` and against `pkg_dir` for `mutate_package()`.
+#'   `NULL` (the default) mutates everything.
 #'
 #' @return A list of mutants. Each element contains:
 #' \describe{
@@ -136,12 +149,21 @@ report_skipped_mutants <- function(skipped, file_name) {
 #'
 #' @export
 mutate_file <- function(src_file, out_dir, max_mutants = NULL,
-                        max_line_deletions = 5, operators = NULL) {
+                        max_line_deletions = 5, operators = NULL,
+                        changes = NULL) {
   operators <- resolve_operators(operators)
   max_mutants <- normalize_max_mutants(max_mutants)
   max_line_deletions <- normalize_max_mutants(max_line_deletions, "max_line_deletions")
   if (is.null(max_line_deletions)) {
     stop("`max_line_deletions` must be a single non-negative whole number.", call. = FALSE)
+  }
+
+  changed_lines <- NULL
+  if (!is.null(changes)) {
+    changed_lines <- changed_lines_of(normalize_changes(changes, getwd()), src_file)
+    if (length(changed_lines) == 0) {
+      return(list())
+    }
   }
 
   dir.create(out_dir, showWarnings = FALSE)
@@ -195,6 +217,7 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
   orig_code <- tryCatch(deparse_exprs(parsed), error = function(e) NULL)
   seen <- new.env(hash = TRUE, parent = emptyenv())
   skipped <- list(no_op = character(), duplicate = character(), trivial = character())
+  outside_changes <- 0L
   file_functions <- defined_names(parsed)
 
   # AST-driven mutants
@@ -244,6 +267,12 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
     if (is.list(info)) {
       info <- refine_mutation_info(info, parsed, imputed_exprs, m)
     }
+    # After refinement: before it, an operator mutant spans its whole function.
+    if (!is.null(changed_lines) &&
+      !(is.list(info) && overlaps_lines(info$start_line, info$end_line, changed_lines))) {
+      outside_changes <- outside_changes + 1L
+      next
+    }
 
     out_file <- file.path(out_dir, sprintf("%s_%03d.R", base_name, idx))
     writeLines(paste(code, collapse = "\n"), out_file)
@@ -254,6 +283,11 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
     idx <- idx + 1L
   }
   report_skipped_mutants(skipped, base_name)
+  if (outside_changes > 0) {
+    message(sprintf(
+      "Skipped %d mutant(s) outside the changed lines for %s", outside_changes, base_name
+    ))
+  }
 
   # Fallback string-deletion mutants
   if ("line_delete" %in% operators) {
@@ -262,7 +296,8 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
       delete_line_mutants(src_file, out_dir, base_name,
         max_del       = max_line_deletions,
         start_idx     = length(results) + 1L,
-        exclude_lines = exclude_lines
+        exclude_lines = exclude_lines,
+        only_lines    = changed_lines
       )
     )
   }
@@ -476,7 +511,8 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
                            coverage_guided = TRUE,
                            coverage_backend = c("record_tests", "per_file"),
                            target_margin = NULL, confidence = 0.95,
-                           max_show = 50L, operators = NULL) {
+                           max_show = 50L, operators = NULL,
+                           changes = NULL) {
   strategy <- match.arg(strategy)
   operators <- resolve_operators(operators)
   # Number of surviving mutants to print to the console (the rest remain in the
@@ -529,6 +565,7 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
   }
 
   pkg_dir <- normalizePath(pkg_dir, mustWork = TRUE)
+  changes <- normalize_changes(changes, pkg_dir)
   if (is.null(mutation_dir)) {
     mutation_dir <- tempfile("mutations_")
     dir.create(mutation_dir)
@@ -576,7 +613,8 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
     exclude_files = exclude_files,
     isolate = isolate,
     test_strategy = test_strategy,
-    operators = operators
+    operators = operators,
+    changes = changes
   )
   mutants <- generation$mutants
   total_generated <- generation$total_generated

@@ -9,6 +9,9 @@
   RStudio console, and the timeout calibration now also runs there. A progress
   bar is shown in interactive sessions (option `mutator.progress`), and a
   timeout also kills the processes the tests started.
+- New `changes` argument of `mutate_package()` and `mutate_file()` to mutate
+  only changed lines, given as a data frame of line ranges or read from a
+  unified diff with the new `diff_changes()`.
 
 # mutator 0.3.1
 

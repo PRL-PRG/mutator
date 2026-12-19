@@ -1,6 +1,7 @@
 # Internal helpers for discovering, sampling, and materializing package mutants.
 
-list_package_mutation_sources <- function(pkg_dir, exclude_files = NULL) {
+list_package_mutation_sources <- function(pkg_dir, exclude_files = NULL,
+                                          changes = NULL) {
   r_files <- list.files(
     file.path(pkg_dir, "R"),
     pattern = "\\.R$",
@@ -16,18 +17,27 @@ list_package_mutation_sources <- function(pkg_dir, exclude_files = NULL) {
       before_covrignore - length(r_files)
     ))
   }
+  if (!is.null(changes)) {
+    changed <- normalizePath(r_files, mustWork = FALSE) %in% changes$file
+    message(sprintf(
+      "Mutating changed lines only: %d of %d R file(s) have changes.",
+      sum(changed), length(r_files)
+    ))
+    r_files <- r_files[changed]
+  }
   r_files
 }
 
 collect_mutant_specs <- function(r_files, mutation_dir, max_line_deletions,
-                                 operators = NULL) {
+                                 operators = NULL, changes = NULL) {
   specs <- list()
   for (src in r_files) {
     generated <- mutate_file(
       src,
       out_dir = mutation_dir,
       max_line_deletions = max_line_deletions,
-      operators = operators
+      operators = operators,
+      changes = changes
     )
     for (mutant in generated) {
       id <- paste(basename(src), basename(mutant$path), sep = "_")
@@ -98,10 +108,12 @@ materialize_mutant_packages <- function(specs, pkg_dir, isolate, test_strategy) 
 generate_package_mutants <- function(pkg_dir, mutation_dir, max_mutants,
                                      target_margin, confidence,
                                      max_line_deletions, exclude_files,
-                                     isolate, test_strategy, operators = NULL) {
+                                     isolate, test_strategy, operators = NULL,
+                                     changes = NULL) {
   started <- Sys.time()
-  r_files <- list_package_mutation_sources(pkg_dir, exclude_files)
-  specs <- collect_mutant_specs(r_files, mutation_dir, max_line_deletions, operators)
+  r_files <- list_package_mutation_sources(pkg_dir, exclude_files, changes)
+  specs <- collect_mutant_specs(r_files, mutation_dir, max_line_deletions, operators,
+    changes)
   total_generated <- length(specs)
 
   message(sprintf(

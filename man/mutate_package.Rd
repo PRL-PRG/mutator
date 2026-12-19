@@ -24,7 +24,8 @@ mutate_package(
   target_margin = NULL,
   confidence = 0.95,
   max_show = 50L,
-  operators = NULL
+  operators = NULL,
+  changes = NULL
 )
 }
 \arguments{
@@ -164,6 +165,13 @@ operator ids and families, read left to right, where a \code{-} prefix removes
 (e.g. \code{c("default", "seq_idiom", "-bool_flip")}). \code{NULL} uses the option
 \code{mutator.operators}, or \code{"default"} if it is unset. See
 \code{\link[=mutation_operators]{mutation_operators()}}.}
+
+\item{changes}{Optional data frame of changed lines, with columns \code{file},
+\code{start}, and \code{end}, as returned by \code{\link[=diff_changes]{diff_changes()}}. When given, only the
+mutants whose source span overlaps these lines are kept, and files without
+changes are not mutated. Relative paths are resolved against the working
+directory for \code{mutate_file()} and against \code{pkg_dir} for \code{mutate_package()}.
+\code{NULL} (the default) mutates everything.}
 }
 \value{
 An invisible list with four components:
