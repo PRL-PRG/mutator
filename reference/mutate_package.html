@@ -69,7 +69,8 @@ tests against each mutant in parallel, and summarizes mutation outcomes.</p>
 <span>  confidence <span class="op">=</span> <span class="fl">0.95</span>,</span>
 <span>  max_show <span class="op">=</span> <span class="fl">50L</span>,</span>
 <span>  operators <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  changes <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  changes <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  changes_scope <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"lines"</span>, <span class="st">"functions"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -262,11 +263,18 @@ kept, and files without changes are not mutated. Relative paths are resolved aga
 directory for <code><a href="mutate_file.html">mutate_file()</a></code> and against <code>pkg_dir</code> for <code>mutate_package()</code>.
 <code>NULL</code> (the default) mutates everything.</p></dd>
 
+
+<dt id="arg-changes-scope">changes_scope<a class="anchor" aria-label="anchor" href="#arg-changes-scope"></a></dt>
+<dd><p>With <code>changes</code>, which mutants to keep: those on the
+changed lines (<code>"lines"</code>, the default), or all those in the top-level
+expressions, typically function definitions, that the changes touch
+(<code>"functions"</code>). The latter also counts lines removed inside a function.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>An invisible list with four components, and a fifth, <code>changes</code>,
-when <code>changes</code> is given:</p><dl><dt><code>package_mutants</code></dt>
+    <p>An invisible list with four components, and two more, <code>changes</code>
+and <code>changes_scope</code>, when <code>changes</code> is given:</p><dl><dt><code>package_mutants</code></dt>
 <dd><p>Named list with mutant path, mutation info, status,
 and optional equivalence flags.</p></dd>
 
@@ -289,6 +297,9 @@ vector, or <code>NULL</code> when no sampling occurred), <code>confidence</code>
 <dt><code>changes</code></dt>
 <dd><p>The changed lines the mutants were restricted to, with
 absolute paths.</p></dd>
+
+<dt><code>changes_scope</code></dt>
+<dd><p><code>"lines"</code> or <code>"functions"</code>.</p></dd>
 
 
 </dl></div>
@@ -341,7 +352,7 @@ package through the slower installed-tests path for comparison).</p>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Timing (seconds):</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Baseline run:          1.1</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Mutant generation:     0.0</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   Test execution:        0.8</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   Test execution:        0.7</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Equivalence detection: 0.0</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Mutation Testing Summary:</span>

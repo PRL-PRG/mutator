@@ -13,7 +13,8 @@ mutate_file(
   max_mutants = NULL,
   max_line_deletions = 5,
   operators = NULL,
-  changes = NULL
+  changes = NULL,
+  changes_scope = c("lines", "functions")
 )
 ```
 
@@ -63,6 +64,14 @@ mutate_file(
   [`mutate_package()`](https://prl-prg.github.io/mutator/reference/mutate_package.md).
   `NULL` (the default) mutates everything.
 
+- changes_scope:
+
+  With `changes`, which mutants to keep: those on the changed lines
+  (`"lines"`, the default), or all those in the top-level expressions,
+  typically function definitions, that the changes touch
+  (`"functions"`). The latter also counts lines removed inside a
+  function.
+
 ## Value
 
 A list of mutants. Each element contains:
@@ -95,7 +104,7 @@ single argument). A message gives their number per file.
 src <- tempfile(fileext = ".R")
 writeLines("add <- function(x, y) x + y", src)
 mutants <- mutate_file(src, out_dir = tempfile("mutations_"), max_mutants = 1)
-#> Generated 1 AST-based mutants for file1851781f460b.R
+#> Generated 1 AST-based mutants for file18444b88331e.R
 length(mutants)
 #> [1] 1
 ```

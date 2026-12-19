@@ -28,7 +28,8 @@ mutate_package(
   confidence = 0.95,
   max_show = 50L,
   operators = NULL,
-  changes = NULL
+  changes = NULL,
+  changes_scope = c("lines", "functions")
 )
 ```
 
@@ -240,10 +241,18 @@ mutate_package(
   and against `pkg_dir` for `mutate_package()`. `NULL` (the default)
   mutates everything.
 
+- changes_scope:
+
+  With `changes`, which mutants to keep: those on the changed lines
+  (`"lines"`, the default), or all those in the top-level expressions,
+  typically function definitions, that the changes touch
+  (`"functions"`). The latter also counts lines removed inside a
+  function.
+
 ## Value
 
-An invisible list with four components, and a fifth, `changes`, when
-`changes` is given:
+An invisible list with four components, and two more, `changes` and
+`changes_scope`, when `changes` is given:
 
 - `package_mutants`:
 
@@ -272,6 +281,10 @@ An invisible list with four components, and a fifth, `changes`, when
 - `changes`:
 
   The changed lines the mutants were restricted to, with absolute paths.
+
+- `changes_scope`:
+
+  `"lines"` or `"functions"`.
 
 ## Details
 
@@ -336,7 +349,7 @@ result <- mutate_package(pkg, cores = 1, max_mutants = 1, timeout_seconds = 10)
 #> Timing (seconds):
 #>   Baseline run:          1.1
 #>   Mutant generation:     0.0
-#>   Test execution:        0.8
+#>   Test execution:        0.7
 #>   Equivalence detection: 0.0
 #> 
 #> Mutation Testing Summary:

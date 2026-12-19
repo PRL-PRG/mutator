@@ -29,7 +29,9 @@ diff_changes(diff, root = ".")
 ## Value
 
 A data frame with one row per range of changed lines, and columns `file`
-(absolute path), `start`, and `end`.
+(absolute path), `start`, `end`, and `deleted`. Rows with
+`deleted = TRUE` mark where lines were removed, between `start` and the
+next line; only `changes_scope = "functions"` uses them.
 
 ## Details
 
@@ -50,6 +52,6 @@ patch <- c(
   "   x + y"
 )
 diff_changes(patch, root = "mypkg")
-#> [1] file  start end  
+#> [1] file    start   end     deleted
 #> <0 rows> (or 0-length row.names)
 ```
