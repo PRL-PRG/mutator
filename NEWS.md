@@ -10,8 +10,9 @@
   bar is shown in interactive sessions (option `mutator.progress`), and a
   timeout also kills the processes the tests started.
 - New `changes` argument of `mutate_package()` and `mutate_file()` to mutate
-  only changed lines, given as a data frame of line ranges or read from a
-  unified diff with the new `diff_changes()`.
+  only changed lines, given as a data frame of line ranges, read from a
+  unified diff with the new `diff_changes()`, or taken from git with the new
+  `git_changes()` (e.g. `git_changes(since = "main")` for a branch).
 
 # mutator 0.3.1
 

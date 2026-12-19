@@ -105,7 +105,10 @@ parse_unified_diff <- function(lines) {
 # after a tab. git quotes unusual paths C-style; the literal is parsed, never
 # evaluated.
 diff_path <- function(line) {
-  path <- sub("\t.*$", "", substring(line, 5L))
+  unquote_git_path(sub("\t.*$", "", substring(line, 5L)))
+}
+
+unquote_git_path <- function(path) {
   if (grepl('^".*"$', path)) {
     literal <- tryCatch(parse(text = path, keep.source = FALSE), error = function(e) NULL)
     if (length(literal) == 1L && is.character(literal[[1]]) && length(literal[[1]]) == 1L) {
@@ -170,4 +173,119 @@ overlaps_lines <- function(start_line, end_line, lines) {
     return(FALSE)
   }
   any(lines >= start_line[1] & lines <= end_line[1])
+}
+
+#' Changed Lines from git
+#'
+#' Runs `git diff` and returns the lines it adds or modifies, for the `changes`
+#' argument of [mutate_package()] and [mutate_file()]. By default, compares the
+#' last commit with the working tree, staged and unstaged changes alike, and
+#' counts untracked `.R` files as changed in full.
+#'
+#' The line numbers must match the files that will be mutated, so when `to` is
+#' a commit, the changed `.R` files in the working tree must be as in `to`;
+#' otherwise `git_changes()` raises an error. The same holds with
+#' `staged = TRUE`: the changed `.R` files must have no unstaged changes.
+#'
+#' @param from Commit, branch, or tag to compare from.
+#' @param to Commit, branch, or tag to compare to, or `NULL` (the default) for
+#'   the working tree.
+#' @param since Branch to compare with instead of `from`: the changes in the
+#'   working tree since the current branch forked from it (their merge base),
+#'   as in a pull request. Cannot be combined with `from` or `to`.
+#' @param staged If `TRUE`, only the staged changes (compared with `from`).
+#' @param ignore_whitespace If `TRUE`, ignore changes in whitespace only.
+#' @param dir A directory inside the git repository.
+#'
+#' @return A data frame as returned by [diff_changes()].
+#'
+#' @examples
+#' \dontrun{
+#' # Uncommitted changes
+#' mutate_package("mypkg", changes = git_changes(dir = "mypkg"))
+#' # Changes of the current branch
+#' mutate_package("mypkg", changes = git_changes(since = "main", dir = "mypkg"))
+#' }
+#'
+#' @export
+git_changes <- function(from = "HEAD", to = NULL, since = NULL, staged = FALSE,
+                        ignore_whitespace = FALSE, dir = ".") {
+  if (!is.null(since) && !missing(from)) {
+    stop("Use either `from` or `since`, not both.", call. = FALSE)
+  }
+  if (!is.null(since) && !is.null(to)) {
+    stop("`since` compares with the working tree: leave `to` NULL.", call. = FALSE)
+  }
+  if (isTRUE(staged) && !is.null(to)) {
+    stop("`staged = TRUE` compares with the index: leave `to` NULL.", call. = FALSE)
+  }
+  # Paths in git's output are relative to the repository root, and running
+  # there makes the diff.relative setting harmless.
+  root <- git_output(dir, c("rev-parse", "--show-toplevel"))
+  if (!is.null(since)) {
+    from <- git_output(root, c("merge-base", since, "HEAD"))
+  }
+
+  # Fixed prefixes, no external diff tool and no color, whatever the user's
+  # git configuration.
+  diff <- git_output(root, c(
+    "diff", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/",
+    "-M", "-U0", if (isTRUE(ignore_whitespace)) "-w", if (isTRUE(staged)) "--cached",
+    from, to, "--"
+  ))
+  changes <- parse_unified_diff(strsplit(diff, "\n", fixed = TRUE)[[1]])
+
+  r_files <- unique(changes$file[grepl("\\.[Rr]$", changes$file)])
+  if (length(r_files) > 0 && (!is.null(to) || isTRUE(staged))) {
+    against <- if (isTRUE(staged)) character() else to
+    status <- git_run(root, c("diff", "--quiet", "--no-ext-diff", against, "--", r_files))$status
+    if (status != 0L) {
+      stop(
+        if (isTRUE(staged)) {
+          "Some changed .R files have unstaged changes, so the staged line numbers would not match the files: stage them, or use staged = FALSE."
+        } else {
+          sprintf("The working tree differs from %s in changed .R files, so the line numbers would not match the files: check out %s, or leave `to` NULL to compare with the working tree.", to, to)
+        },
+        call. = FALSE
+      )
+    }
+  }
+
+  if (is.null(to) && !isTRUE(staged)) {
+    untracked <- git_output(root, c("ls-files", "--others", "--exclude-standard"))
+    untracked <- vapply(strsplit(untracked, "\n", fixed = TRUE)[[1]], unquote_git_path, "",
+      USE.NAMES = FALSE)
+    untracked <- untracked[grepl("\\.[Rr]$", untracked)]
+    n_lines <- vapply(file.path(root, untracked),
+      function(f) length(readLines(f, warn = FALSE)), integer(1), USE.NAMES = FALSE)
+    keep <- n_lines > 0
+    changes <- rbind(changes, data.frame(
+      file = untracked[keep], start = rep(1L, sum(keep)), end = n_lines[keep],
+      stringsAsFactors = FALSE
+    ))
+  }
+
+  changes$file <- normalizePath(file.path(root, changes$file), mustWork = FALSE)
+  rownames(changes) <- NULL
+  changes
+}
+
+git_run <- function(dir, args) {
+  env <- Sys.getenv()
+  env[["GIT_LITERAL_PATHSPECS"]] <- "1"
+  tryCatch(
+    processx::run("git", args, wd = dir, env = env, error_on_status = FALSE,
+      encoding = "UTF-8"),
+    error = function(e) {
+      stop("Could not run git: ", conditionMessage(e), call. = FALSE)
+    }
+  )
+}
+
+git_output <- function(dir, args) {
+  res <- git_run(dir, args)
+  if (res$status != 0L) {
+    stop(sprintf("git %s failed: %s", args[1], trimws(res$stderr)), call. = FALSE)
+  }
+  sub("\n$", "", res$stdout)
 }

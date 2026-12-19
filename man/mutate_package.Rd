@@ -167,9 +167,9 @@ operator ids and families, read left to right, where a \code{-} prefix removes
 \code{\link[=mutation_operators]{mutation_operators()}}.}
 
 \item{changes}{Optional data frame of changed lines, with columns \code{file},
-\code{start}, and \code{end}, as returned by \code{\link[=diff_changes]{diff_changes()}}. When given, only the
-mutants whose source span overlaps these lines are kept, and files without
-changes are not mutated. Relative paths are resolved against the working
+\code{start}, and \code{end}, as returned by \code{\link[=git_changes]{git_changes()}} or \code{\link[=diff_changes]{diff_changes()}}.
+When given, only the mutants whose source span overlaps these lines are
+kept, and files without changes are not mutated. Relative paths are resolved against the working
 directory for \code{mutate_file()} and against \code{pkg_dir} for \code{mutate_package()}.
 \code{NULL} (the default) mutates everything.}
 }

@@ -125,9 +125,9 @@ report_skipped_mutants <- function(skipped, file_name) {
 #'   `mutator.operators`, or `"default"` if it is unset. See
 #'   [mutation_operators()].
 #' @param changes Optional data frame of changed lines, with columns `file`,
-#'   `start`, and `end`, as returned by [diff_changes()]. When given, only the
-#'   mutants whose source span overlaps these lines are kept, and files without
-#'   changes are not mutated. Relative paths are resolved against the working
+#'   `start`, and `end`, as returned by [git_changes()] or [diff_changes()].
+#'   When given, only the mutants whose source span overlaps these lines are
+#'   kept, and files without changes are not mutated. Relative paths are resolved against the working
 #'   directory for `mutate_file()` and against `pkg_dir` for `mutate_package()`.
 #'   `NULL` (the default) mutates everything.
 #'

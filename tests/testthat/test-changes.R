@@ -194,3 +194,164 @@ test_that("mutate_package only mutates the changed files and lines", {
   )
   expect_length(none$package_mutants, 0)
 })
+
+# A throwaway git repository with a commit of `files` (named list of lines).
+make_git_repo <- function(files) {
+  repo <- tempfile("repo_")
+  dir.create(repo)
+  git(repo, "init", "-q", "-b", "main")
+  write_files(repo, files)
+  git(repo, "add", "-A")
+  git(repo, "commit", "-q", "-m", "init")
+  normalizePath(repo)
+}
+
+git <- function(repo, ...) {
+  res <- processx::run("git", c(
+    "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+    ...
+  ), wd = repo, error_on_status = FALSE)
+  if (res$status != 0L) stop(res$stderr)
+  invisible(res$stdout)
+}
+
+write_files <- function(repo, files) {
+  for (name in names(files)) {
+    dir.create(dirname(file.path(repo, name)), recursive = TRUE, showWarnings = FALSE)
+    writeLines(files[[name]], file.path(repo, name))
+  }
+}
+
+as_ranges <- function(changes, repo) {
+  changes$file <- substring(changes$file, nchar(repo) + 2L)
+  changes[order(changes$file, changes$start), , drop = FALSE]
+}
+
+test_that("git_changes compares HEAD with the working tree, untracked files included", {
+  skip_if(Sys.which("git") == "")
+  repo <- make_git_repo(list("R/a.R" = c("a <- 1", "b <- 2", "c <- 3"), "R/b.R" = "x <- 1"))
+  on.exit(unlink(repo, recursive = TRUE, force = TRUE), add = TRUE)
+  write_files(repo, list(
+    "R/a.R" = c("a <- 1", "b <- 20", "c <- 3", "d <- 4"),
+    "R/new.R" = c("n <- 1", "m <- 2"),
+    "notes.txt" = "not R"
+  ))
+  git(repo, "add", "R/a.R")
+  write_files(repo, list("R/b.R" = "x <- 10"))
+
+  changes <- git_changes(dir = file.path(repo, "R"))
+  expect_identical(
+    as_ranges(changes, repo),
+    ranges(c("R/a.R", "R/a.R", "R/b.R", "R/new.R"), c(2, 4, 1, 1), c(2, 4, 1, 2)),
+    ignore_attr = TRUE
+  )
+})
+
+test_that("git_changes compares two commits when the working tree is at `to`", {
+  skip_if(Sys.which("git") == "")
+  repo <- make_git_repo(list("R/a.R" = c("a <- 1", "b <- 2")))
+  on.exit(unlink(repo, recursive = TRUE, force = TRUE), add = TRUE)
+  write_files(repo, list("R/a.R" = c("a <- 1", "b <- 3")))
+  git(repo, "commit", "-q", "-am", "second")
+  write_files(repo, list("R/a.R" = c("a <- 0", "b <- 3")))
+  git(repo, "commit", "-q", "-am", "third")
+
+  expect_identical(
+    as_ranges(git_changes(from = "HEAD~2", to = "HEAD", dir = repo), repo),
+    ranges("R/a.R", 1, 2), ignore_attr = TRUE
+  )
+  expect_error(
+    git_changes(from = "HEAD~2", to = "HEAD~1", dir = repo),
+    "working tree differs from HEAD~1"
+  )
+  write_files(repo, list("R/a.R" = c("a <- 0", "b <- 3", "dirty <- TRUE")))
+  expect_error(git_changes(from = "HEAD~1", to = "HEAD", dir = repo), "differs from HEAD")
+})
+
+test_that("git_changes(since =) gives the changes of the branch since it forked", {
+  skip_if(Sys.which("git") == "")
+  repo <- make_git_repo(list("R/a.R" = c("a <- 1", "b <- 2", "c <- 3")))
+  on.exit(unlink(repo, recursive = TRUE, force = TRUE), add = TRUE)
+  git(repo, "checkout", "-q", "-b", "feature")
+  write_files(repo, list("R/a.R" = c("a <- 1", "b <- 20", "c <- 3")))
+  git(repo, "commit", "-q", "-am", "feature")
+  git(repo, "checkout", "-q", "main")
+  write_files(repo, list("R/main.R" = "m <- 1"))
+  git(repo, "add", "-A")
+  git(repo, "commit", "-q", "-m", "main moves on")
+  git(repo, "checkout", "-q", "feature")
+
+  expect_identical(
+    as_ranges(git_changes(since = "main", dir = repo), repo),
+    ranges("R/a.R", 2, 2), ignore_attr = TRUE
+  )
+  expect_error(git_changes(from = "HEAD", since = "main", dir = repo), "either")
+  expect_error(git_changes(since = "main", to = "HEAD", dir = repo), "leave `to` NULL")
+})
+
+test_that("git_changes(staged = TRUE) needs the staged files to match the working tree", {
+  skip_if(Sys.which("git") == "")
+  repo <- make_git_repo(list("R/a.R" = c("a <- 1", "b <- 2")))
+  on.exit(unlink(repo, recursive = TRUE, force = TRUE), add = TRUE)
+  write_files(repo, list("R/a.R" = c("a <- 1", "b <- 3"), "R/new.R" = "n <- 1"))
+  git(repo, "add", "R/a.R")
+  expect_identical(
+    as_ranges(git_changes(staged = TRUE, dir = repo), repo),
+    ranges("R/a.R", 2, 2), ignore_attr = TRUE
+  )
+  write_files(repo, list("R/a.R" = c("a <- 0", "b <- 3")))
+  expect_error(git_changes(staged = TRUE, dir = repo), "unstaged changes")
+})
+
+test_that("git_changes ignores whitespace on request and reports git errors", {
+  skip_if(Sys.which("git") == "")
+  repo <- make_git_repo(list("R/a.R" = c("f <- function(x) {", "  x + 1", "}")))
+  on.exit(unlink(repo, recursive = TRUE, force = TRUE), add = TRUE)
+  write_files(repo, list("R/a.R" = c("f <- function(x) {", "    x + 1", "}")))
+  expect_identical(nrow(git_changes(dir = repo)), 1L)
+  expect_identical(nrow(git_changes(ignore_whitespace = TRUE, dir = repo)), 0L)
+
+  expect_error(git_changes(from = "no-such-ref", dir = repo), "git diff failed")
+  expect_error(git_changes(dir = tempdir()), "git rev-parse failed")
+})
+
+test_that("mutate_package uses git changes for a package in a repository subfolder", {
+  skip_if(Sys.which("git") == "")
+  repo <- make_git_repo(list(
+    "pkg/DESCRIPTION" = c("Package: subPkg", "Version: 0.1.0", "Title: T",
+      "Description: T.", "Author: A", "License: MIT"),
+    "pkg/NAMESPACE" = "exportPattern(\"^[[:alpha:]]+\")",
+    "pkg/R/a.R" = c("a <- function(x) {", "  y <- x + 1", "  y * 2", "}"),
+    "pkg/R/b.R" = "b <- function(x) x - 1",
+    "pkg/tests/testthat/test-a.R" = "test_that('a', expect_equal(a(1), 4))"
+  ))
+  on.exit(unlink(repo, recursive = TRUE, force = TRUE), add = TRUE)
+  write_files(repo, list("pkg/R/a.R" = c("a <- function(x) {", "  y <- x + 1", "  y * 3", "}")))
+
+  local_mocked_bindings(
+    run_package_baseline = function(...) list(elapsed = 1, coverage_map = NULL),
+    run_mutant_jobs = function(ids, start_one, workers) lapply(ids, function(...) TRUE)
+  )
+  pkg <- file.path(repo, "pkg")
+  result <- suppressMessages(mutate_package(pkg, cores = 1, coverage_guided = FALSE,
+    changes = git_changes(dir = pkg)))
+  locs <- lapply(result$package_mutants, function(m) m$mutation_loc)
+  expect_gt(length(locs), 0)
+  expect_true(all(vapply(locs, function(l) basename(l$file_path) == "a.R" && l$start_line == 3L,
+    logical(1))))
+})
+
+test_that("git_changes does not depend on the user's diff settings", {
+  skip_if(Sys.which("git") == "")
+  repo <- make_git_repo(list("R/a.R" = c("a <- 1", "b <- 2")))
+  on.exit(unlink(repo, recursive = TRUE, force = TRUE), add = TRUE)
+  for (setting in list(c("diff.noprefix", "true"), c("diff.mnemonicPrefix", "true"),
+    c("color.ui", "always"), c("diff.relative", "true"))) {
+    git(repo, "config", setting[1], setting[2])
+  }
+  write_files(repo, list("R/a.R" = c("a <- 1", "b <- 3")))
+  expect_identical(
+    as_ranges(git_changes(dir = file.path(repo, "R")), repo),
+    ranges("R/a.R", 2, 2), ignore_attr = TRUE
+  )
+})

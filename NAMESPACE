@@ -2,6 +2,7 @@
 
 export(diff_changes)
 export(get_openai_config)
+export(git_changes)
 export(identify_equivalent_mutants)
 export(mutate_file)
 export(mutate_package)
