@@ -262,7 +262,6 @@ mutator depends on:
   - **curl** and **jsonlite**: For OpenAI API integration
   - **cli**: For progress bars and user feedback
   - **pkgbuild**: For building package copies for mutation testing
-  - **pbmcapply** (optional): For a progress bar during equivalent-mutant detection
   - **imputesrcref**: For precise mutant source ranges (optional)
 - **LinkingTo**: `testthat` (for Catch2 C++ test headers)
 - **C++17**: For native mutation engine implementation

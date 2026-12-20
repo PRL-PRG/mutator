@@ -48,7 +48,7 @@ test_that("complete entries of a cut-off answer are salvaged", {
 test_that("a cut-off batch is asked again in halves until every mutant has a verdict", {
   sizes <- integer()
   testthat::local_mocked_bindings(
-    call_openai_api = function(prompt, config) {
+    start_chat_request = chat_answers(function(prompt) {
       ids <- prompt_ids(prompt)
       sizes <<- c(sizes, length(ids))
       if (length(ids) > 2) {
@@ -56,7 +56,7 @@ test_that("a cut-off batch is asked again in halves until every mutant has a ver
       } else {
         response(answer(ids))
       }
-    }
+    })
   )
   res <- identify_equivalent_mutants(src_file(), survivors(7),
                                      api_config = list(api_key = "k"), report = FALSE)
@@ -64,12 +64,12 @@ test_that("a cut-off batch is asked again in halves until every mutant has a ver
   expect_identical(attr(res, "eq_failed_batches"), 0L)
   # 7 gives one verdict; the 6 missing are asked in halves of 3, each giving one
   # verdict; the 2 missing of each are asked in halves of 1.
-  expect_identical(sizes, c(7L, 3L, 1L, 1L, 3L, 1L, 1L))
+  expect_identical(sizes, c(7L, 3L, 3L, 1L, 1L, 1L, 1L))
 })
 
 test_that("a single mutant whose answer is cut off is reported as failed", {
   testthat::local_mocked_bindings(
-    call_openai_api = function(prompt, config) response('{"results": [{"id": "m0', "length")
+    start_chat_request = chat_answers(function(prompt) response('{"results": [{"id": "m0', "length"))
   )
   res <- identify_equivalent_mutants(src_file(), survivors(1),
                                      api_config = list(api_key = "k"), report = FALSE)
@@ -80,7 +80,7 @@ test_that("a single mutant whose answer is cut off is reported as failed", {
 
 test_that("an answer without any usable verdict counts as a failed batch", {
   testthat::local_mocked_bindings(
-    call_openai_api = function(prompt, config) response("I am not sure.")
+    start_chat_request = chat_answers(function(prompt) response("I am not sure."))
   )
   res <- identify_equivalent_mutants(src_file(), survivors(3),
                                      api_config = list(api_key = "k"), report = FALSE)
@@ -92,7 +92,7 @@ test_that("requests are logged when mutator.equivalence_log_dir is set", {
   old <- options(mutator.equivalence_log_dir = dir)
   on.exit(options(old), add = TRUE)
   testthat::local_mocked_bindings(
-    call_openai_api = function(prompt, config) response(answer(prompt_ids(prompt)))
+    start_chat_request = chat_answers(function(prompt) response(answer(prompt_ids(prompt))))
   )
   identify_equivalent_mutants(src_file(), survivors(2), api_config = list(api_key = "k"), report = FALSE)
   logs <- list.files(dir, full.names = TRUE)

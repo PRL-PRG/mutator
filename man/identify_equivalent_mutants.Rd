@@ -24,8 +24,8 @@ identify_equivalent_mutants(
 Smaller batches keep each response short enough to avoid truncation (which
 silently drops verdicts) and let batches run concurrently. Defaults to 25.}
 
-\item{workers}{Number of API requests to run concurrently (requires a
-forking platform). Defaults to 1 (sequential).}
+\item{workers}{Number of API requests to run concurrently. Defaults to 1
+(sequential).}
 
 \item{report}{Whether to print per-file progress and an equivalence summary
 to the console. Defaults to \code{TRUE}. \code{mutate_package()} sets this to \code{FALSE}

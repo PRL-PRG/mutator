@@ -127,33 +127,35 @@ test_that("a derived mutant timeout respects the floor", {
   expect_equal(timeout, 5)
 })
 
-test_that("package equivalence analysis batches and aggregates worker outcomes", {
+test_that("package equivalence analysis batches and aggregates per-file outcomes", {
   mutants <- list(
     m1 = list(info = "first", mutant_file = "m1.R", src = "a.R"),
     m2 = list(info = "second", mutant_file = "m2.R", src = "a.R"),
     m3 = list(info = "third", mutant_file = "m3.R", src = "b.R")
   )
-  worker_error <- try(stop("worker failed"), silent = TRUE)
+  workers <- NULL
 
   testthat::local_mocked_bindings(
     get_openai_config = function(dir) list(max_parallel_requests = NULL),
-    query_api_parallel_limit = function(config) 1L,
-    analyze_equivalence_chunk = function(chunk, ...) {
-      if (identical(chunk$ids, "m1")) {
-        result <- list(m1 = list(
-          equivalent = TRUE,
-          equivalence_status = "EQUIVALENT",
-          equivalence_reason = "same behaviour"
-        ))
+    query_api_parallel_limit = function(config) 2L,
+    start_equivalence_analysis = function(queue, src_file, survived_mutants, batch_size,
+                                          report, done, on_batch) {
+      workers <<- queue$workers
+      if (identical(src_file, "a.R")) {
+        expect_identical(names(survived_mutants), c("m1", "m2"))
+        result <- list(
+          m1 = list(equivalent = TRUE, equivalence_status = "EQUIVALENT",
+            equivalence_reason = "same behaviour"),
+          m2 = list(equivalent = NA, equivalence_status = "DONT KNOW")
+        )
         attr(result, "eq_n_batches") <- 2L
         attr(result, "eq_failed_batches") <- 1L
         attr(result, "eq_errors") <- c("rate limited", "timed out")
-        return(result)
+      } else {
+        result <- structure(list(m3 = list(equivalent = NA)),
+          eq_n_batches = 1L, eq_failed_batches = 1L, eq_errors = "HTTP 500")
       }
-      if (identical(chunk$ids, "m2")) {
-        return(NULL)
-      }
-      worker_error
+      done(result)
     },
     .package = "mutator"
   )
@@ -165,14 +167,16 @@ test_that("package equivalence analysis batches and aggregates worker outcomes",
     )
   })
 
-  expect_identical(names(result$info), "m1")
+  expect_identical(workers, 2L)
+  expect_identical(names(result$info), c("m1", "m2", "m3"))
   expect_true(result$info$m1$equivalent)
   expect_identical(result$info$m1$equivalence_reason, "same behaviour")
   expect_gte(result$elapsed, 0)
   output <- paste(messages, collapse = "\n")
+  expect_match(output, "across 3 batches")
   expect_match(output, "Detected API parallel-request limit")
-  expect_match(output, "3 of 4 equivalence batch")
-  expect_match(output, "worker failed")
+  expect_match(output, "2 of 3 equivalence batch")
+  expect_match(output, "HTTP 500")
 })
 
 test_that("test-framework descriptors declare install and coverage support", {

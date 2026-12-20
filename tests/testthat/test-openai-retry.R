@@ -13,18 +13,17 @@ fake_response <- function(status, body = "{}", retry_after = NULL) {
   )
 }
 
-# Serves `responses` in order (a condition is thrown, as a network error) and
-# records each request and sleep.
+# Serves `responses` in order (a condition is a network error) and records each
+# request and sleep.
 mock_api <- function(responses) {
   state <- new.env()
   state$posts <- 0L
   state$sleeps <- numeric()
   testthat::local_mocked_bindings(
-    post_chat_completion = function(url, api_key, json_body) {
+    start_chat_request = function(pool, url, api_key, body, done, fail) {
       state$posts <- state$posts + 1L
       r <- responses[[min(state$posts, length(responses))]]
-      if (inherits(r, "condition")) stop(r)
-      r
+      if (inherits(r, "condition")) fail(conditionMessage(r)) else done(r)
     },
     openai_sleep = function(seconds) state$sleeps <- c(state$sleeps, seconds),
     .env = parent.frame()
@@ -33,11 +32,19 @@ mock_api <- function(responses) {
 }
 
 config <- list(api_key = "k", model = "m", base_url = "https://example.invalid/v1")
+
+ask <- function(prompt, config, max_attempts = 8L) {
+  queue <- mutator:::new_api_queue(config, max_attempts = max_attempts)
+  result <- NULL
+  mutator:::submit_chat(queue, prompt, function(r) result <<- r)
+  mutator:::run_api_queue(queue)
+  result
+}
 ok_body <- '{"choices": [{"message": {"content": "OK"}}]}'
 
 test_that("rate-limited requests are retried until they succeed", {
   api <- mock_api(list(fake_response(429), fake_response(503), fake_response(200, ok_body)))
-  res <- mutator:::call_openai_api("p", config)
+  res <- ask("p", config)
   expect_false(inherits(res, "openai_api_error"))
   expect_identical(res$choices[[1]]$message$content, "OK")
   expect_identical(api$posts, 3L)
@@ -46,7 +53,7 @@ test_that("rate-limited requests are retried until they succeed", {
 
 test_that("retries stop after max_attempts and report the last error", {
   api <- mock_api(list(fake_response(429, '{"error": "Rate limit exceeded"}')))
-  res <- mutator:::call_openai_api("p", config, max_attempts = 3L)
+  res <- ask("p", config, max_attempts = 3L)
   expect_s3_class(res, "openai_api_error")
   expect_match(res$message, "^HTTP 429: .*Rate limit exceeded")
   expect_identical(api$posts, 3L)
@@ -55,7 +62,7 @@ test_that("retries stop after max_attempts and report the last error", {
 
 test_that("other errors are not retried", {
   api <- mock_api(list(fake_response(400, '{"error": "Invalid model name"}')))
-  res <- mutator:::call_openai_api("p", config)
+  res <- ask("p", config)
   expect_match(res$message, "^HTTP 400: .*Invalid model name")
   expect_identical(api$posts, 1L)
   expect_length(api$sleeps, 0L)
@@ -64,12 +71,12 @@ test_that("other errors are not retried", {
 test_that("network errors are retried twice", {
   stalled <- simpleError("Timeout was reached: Operation too slow")
   api <- mock_api(list(stalled, stalled, fake_response(200, ok_body)))
-  res <- mutator:::call_openai_api("p", config)
+  res <- ask("p", config)
   expect_identical(res$choices[[1]]$message$content, "OK")
   expect_identical(api$posts, 3L)
 
   api <- mock_api(list(stalled))
-  res <- mutator:::call_openai_api("p", config)
+  res <- ask("p", config)
   expect_s3_class(res, "openai_api_error")
   expect_match(res$message, "Operation too slow")
   expect_identical(api$posts, 3L)
@@ -97,8 +104,8 @@ test_that("identify_equivalent_mutants reports batches that still fail", {
   src <- tempfile(fileext = ".R")
   writeLines("add <- function(x, y) x + y", src)
   testthat::local_mocked_bindings(
-    call_openai_api = function(prompt, config) {
-      structure(list(message = "HTTP 429: limit"), class = "openai_api_error")
+    start_chat_request = function(pool, url, api_key, body, done, fail) {
+      done(list(status_code = 400L, headers = list(), content = charToRaw("limit")))
     }
   )
   expect_message(

@@ -103,22 +103,6 @@ test_that("mutant_status maps final results to mutant statuses", {
     expect_identical(mutant_status(job_result(FALSE, hang = "late")), "HANG")
 })
 
-test_that("supports_multicore follows the platform and the RStudio console", {
-    skip_on_os("windows")
-    old <- Sys.getenv(c("RSTUDIO", "RSTUDIO_TERM"), unset = NA)
-    on.exit({
-        for (v in names(old)) {
-            if (is.na(old[[v]])) Sys.unsetenv(v) else do.call(Sys.setenv, as.list(old[v]))
-        }
-    }, add = TRUE)
-    Sys.unsetenv(c("RSTUDIO", "RSTUDIO_TERM"))
-    expect_true(supports_multicore())
-    Sys.setenv(RSTUDIO = "1")
-    expect_false(supports_multicore())
-    Sys.setenv(RSTUDIO_TERM = "xterm")
-    expect_true(supports_multicore())
-})
-
 test_that("extract_harness_test_args mirrors the testthat.R harness", {
   mk <- function(lines) {
     f <- tempfile(fileext = ".R")

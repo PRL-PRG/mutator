@@ -68,17 +68,6 @@ apply_equivalence_to_test_plan <- function(test_plan, equivalence_info) {
   test_plan
 }
 
-analyze_equivalence_chunk <- function(chunk, eq_input, api_config, batch_size) {
-  identify_equivalent_mutants(
-    chunk$src,
-    eq_input[chunk$ids],
-    api_config = api_config,
-    workers = 1,
-    batch_size = batch_size,
-    report = FALSE
-  )
-}
-
 analyze_package_mutant_equivalence <- function(mutants, enabled, config_dir,
                                                workers, batch_size = 25L) {
   started <- Sys.time()
@@ -96,25 +85,17 @@ analyze_package_mutant_equivalence <- function(mutants, enabled, config_dir,
   names(eq_input) <- names(mutants)
   api_config <- get_openai_config(dir = config_dir)
 
-  chunks <- list()
-  for (src_file in unique(vapply(eq_input, function(m) m$src, character(1)))) {
-    file_ids <- names(eq_input)[vapply(
-      eq_input, function(m) identical(m$src, src_file), logical(1)
-    )]
-    groups <- unname(split(
-      file_ids,
-      ceiling(seq_along(file_ids) / batch_size)
-    ))
-    for (ids in groups) {
-      chunks[[length(chunks) + 1L]] <- list(src = src_file, ids = ids)
-    }
-  }
+  files <- unique(vapply(eq_input, function(m) m$src, character(1)))
+  file_ids <- lapply(files, function(src_file) {
+    names(eq_input)[vapply(eq_input, function(m) identical(m$src, src_file), logical(1))]
+  })
+  n_batches <- sum(vapply(file_ids, function(ids) ceiling(length(ids) / batch_size), numeric(1)))
 
   message(sprintf(
     "Detecting equivalent mutants across %d batch%s...",
-    length(chunks), if (length(chunks) == 1L) "" else "es"
+    n_batches, if (n_batches == 1L) "" else "es"
   ))
-  eq_workers <- max(1, min(workers, length(chunks)))
+  eq_workers <- max(1, min(workers, n_batches))
   max_requests <- api_config$max_parallel_requests
   if ((is.null(max_requests) || is.na(max_requests)) && eq_workers > 1L) {
     detected <- query_api_parallel_limit(api_config)
@@ -130,60 +111,44 @@ analyze_package_mutant_equivalence <- function(mutants, enabled, config_dir,
     eq_workers <- min(eq_workers, as.integer(max_requests))
   }
 
-  if (eq_workers > 1 && supports_multicore()) {
-    map_chunks <- if (requireNamespace("pbmcapply", quietly = TRUE)) {
-      pbmcapply::pbmclapply
-    } else {
-      parallel::mclapply
-    }
-    per_chunk <- map_chunks(
-      chunks,
-      analyze_equivalence_chunk,
-      eq_input = eq_input,
-      api_config = api_config,
-      batch_size = batch_size,
-      mc.cores = eq_workers
-    )
-  } else {
-    per_chunk <- lapply(
-      chunks,
-      analyze_equivalence_chunk,
-      eq_input = eq_input,
-      api_config = api_config,
-      batch_size = batch_size
-    )
+  queue <- new_api_queue(api_config, eq_workers)
+  per_file <- vector("list", length(files))
+  bar <- if (show_progress()) utils::txtProgressBar(min = 0, max = n_batches, style = 3)
+  finished <- 0L
+  tick <- function() {
+    finished <<- finished + 1L
+    if (!is.null(bar)) utils::setTxtProgressBar(bar, finished)
   }
+  for (k in seq_along(files)) {
+    local({
+      index <- k
+      start_equivalence_analysis(
+        queue, files[[index]], eq_input[file_ids[[index]]], batch_size,
+        report = FALSE, done = function(r) per_file[[index]] <<- r, on_batch = tick
+      )
+    })
+  }
+  run_api_queue(queue)
+  if (!is.null(bar)) close(bar)
 
   info <- list()
   batches_total <- batches_failed <- 0L
   error_messages <- character(0)
-  for (chunk_mutants in per_chunk) {
-    if (is.null(chunk_mutants) || inherits(chunk_mutants, "try-error")) {
-      batches_total <- batches_total + 1L
-      batches_failed <- batches_failed + 1L
-      if (inherits(chunk_mutants, "try-error")) {
-        condition <- attr(chunk_mutants, "condition")
-        error_messages <- c(
-          error_messages,
-          trimws(conditionMessage(condition))
-        )
-      }
-      next
-    }
-    n_batches <- attr(chunk_mutants, "eq_n_batches")
-    failed_batches <- attr(chunk_mutants, "eq_failed_batches")
-    batches_total <- batches_total + if (is.null(n_batches)) 1L else as.integer(n_batches)
+  for (file_mutants in per_file) {
+    file_batches <- attr(file_mutants, "eq_n_batches")
+    failed_batches <- attr(file_mutants, "eq_failed_batches")
+    batches_total <- batches_total + if (is.null(file_batches)) 1L else as.integer(file_batches)
     batches_failed <- batches_failed + if (is.null(failed_batches)) {
       0L
     } else {
       as.integer(failed_batches)
     }
-    error_messages <- c(error_messages, attr(chunk_mutants, "eq_errors"))
-    for (id in names(chunk_mutants)) {
+    error_messages <- c(error_messages, attr(file_mutants, "eq_errors"))
+    for (id in names(file_mutants)) {
       info[[id]] <- list(
-        equivalent = chunk_mutants[[id]]$equivalent,
-        equivalence_status = chunk_mutants[[id]]$equivalence_status,
-        equivalence_reason = chunk_mutants[[id]]$equivalence_reason
+        equivalent = file_mutants[[id]]$equivalent,
+        equivalence_status = file_mutants[[id]]$equivalence_status,
+        equivalence_reason = file_mutants[[id]]$equivalence_reason
       )
     }
   }
@@ -286,15 +251,4 @@ execute_package_mutants <- function(mutants, test_plan, test_context,
     results = results,
     elapsed = as.numeric(Sys.time() - started, units = "secs")
   )
-}
-
-# Same rule as parallelly::supportsMulticore(): forking is unsafe in the RStudio
-# console.
-supports_multicore <- function() {
-  if (.Platform$OS.type != "unix") {
-    return(FALSE)
-  }
-  in_rstudio_console <- identical(Sys.getenv("RSTUDIO"), "1") &&
-    !nzchar(Sys.getenv("RSTUDIO_TERM"))
-  !in_rstudio_console
 }

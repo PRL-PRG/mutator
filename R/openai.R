@@ -10,8 +10,8 @@
 #' @param batch_size Maximum number of mutants sent in a single API request.
 #'   Smaller batches keep each response short enough to avoid truncation (which
 #'   silently drops verdicts) and let batches run concurrently. Defaults to 25.
-#' @param workers Number of API requests to run concurrently (requires a
-#'   forking platform). Defaults to 1 (sequential).
+#' @param workers Number of API requests to run concurrently. Defaults to 1
+#'   (sequential).
 #' @param report Whether to print per-file progress and an equivalence summary
 #'   to the console. Defaults to `TRUE`. `mutate_package()` sets this to `FALSE`
 #'   when running many files in parallel, so it can print one aggregated summary
@@ -32,20 +32,31 @@
 #' @export
 identify_equivalent_mutants <- function(src_file, survived_mutants, api_config = NULL,
                                         batch_size = 25, workers = 1, report = TRUE) {
-    # Load API configuration if not provided
     if (is.null(api_config)) {
         api_config <- get_openai_config()
     }
+    queue <- new_api_queue(api_config, workers)
+    result <- survived_mutants
+    start_equivalence_analysis(queue, src_file, survived_mutants, batch_size, report,
+                               done = function(r) result <<- r)
+    run_api_queue(queue)
+    result
+}
 
-    # If no API key is available, return early
-    if (is.null(api_config$api_key) || api_config$api_key == "") {
+# Submits the requests classifying `survived_mutants` to `queue`. When all are
+# answered, `done()` gets the mutants with their verdicts. `on_batch()` is
+# called as each batch completes.
+start_equivalence_analysis <- function(queue, src_file, survived_mutants, batch_size,
+                                       report, done, on_batch = function() NULL) {
+    api_key <- queue$config$api_key
+    if (is.null(api_key) || api_key == "") {
         warning("OpenAI API key not found. Skipping equivalent mutant detection.")
-        return(survived_mutants)
+        return(done(survived_mutants))
     }
 
     ids <- names(survived_mutants)
     if (length(ids) == 0) {
-        return(survived_mutants)
+        return(done(survived_mutants))
     }
 
     # Read original source code once; it is shared by every request. Each mutant
@@ -89,7 +100,7 @@ identify_equivalent_mutants <- function(src_file, survived_mutants, api_config =
 
     verbose <- isTRUE(getOption("mutator.verbose", FALSE))
 
-    classify_batch <- function(batch_ids) {
+    classify_batch <- function(batch_ids, done_batch) {
         mutant_details <- lapply(batch_ids, function(mid) {
             list(
                 id = mid,
@@ -101,50 +112,103 @@ identify_equivalent_mutants <- function(src_file, survived_mutants, api_config =
         if (verbose) {
             message("Prompt being sent to OpenAI:\n", prompt)
         }
-        response <- call_openai_api(prompt, api_config)
-        log_equivalence_exchange(batch_ids, prompt, response)
-        if (inherits(response, "openai_api_error")) {
-            # Propagate the cause so the caller can surface it; the empty vector
-            # marks the batch as having produced no verdicts.
-            return(structure(character(0), eq_error = response$message))
-        }
-        if (is.null(response) || is.null(response$choices) || length(response$choices) == 0) {
-            return(structure(character(0), eq_error = "empty or malformed API response"))
-        }
-        content <- response$choices[[1]]$message$content
-        if (verbose) {
-            message("Answer received from OpenAI API:\n", content)
-        }
-        verdicts <- parse_equivalence_verdicts(content)
-        if (is.null(verdicts)) {
-            # Not valid JSON, e.g. an answer cut off by the output token limit:
-            # keep the verdicts of its complete entries.
-            verdicts <- salvage_equivalence_verdicts(content)
-        }
-        if (is.null(verdicts)) {
-            # Not usable JSON: fall back to a strict per-line scan (matches each
-            # id literally, verdict must be on the same line) to avoid the
-            # cross-mutant "bleed" a greedy whole-response regex would cause.
-            verdicts <- fallback_line_verdicts(content, batch_ids)
-        }
-
-        # An answer cut off by the output token limit (reasoning models can
-        # spend it all) misses verdicts: ask again for those, in two halves.
-        if (identical(response$choices[[1]]$finish_reason, "length")) {
+        submit_chat(queue, prompt, function(response) {
+            log_equivalence_exchange(batch_ids, prompt, response)
+            verdicts <- tryCatch(
+                response_verdicts(response, batch_ids, verbose),
+                error = function(e) structure(character(0), eq_error = conditionMessage(e))
+            )
+            # An answer cut off by the output token limit (reasoning models can
+            # spend it all) misses verdicts: ask again for those, in two halves.
+            truncated <- length(response$choices) > 0L &&
+                identical(response$choices[[1]]$finish_reason, "length")
             missing <- setdiff(batch_ids, names(verdicts)[!is.na(verdicts)])
-            if (length(missing) == 0L) {
-                return(verdicts)
+            if (!truncated || length(missing) == 0L) {
+                return(done_batch(verdicts))
             }
             if (length(batch_ids) == 1L) {
                 attr(verdicts, "eq_error") <- "answer truncated by the output token limit"
-                return(verdicts)
+                return(done_batch(verdicts))
             }
             half <- ceiling(length(missing) / 2)
-            for (part in split(missing, seq_along(missing) > half)) {
-                verdicts <- merge_equivalence_verdicts(verdicts, classify_batch(part))
+            parts <- split(missing, seq_along(missing) > half)
+            left <- length(parts)
+            for (part in parts) {
+                classify_batch(part, function(part_verdicts) {
+                    verdicts <<- merge_equivalence_verdicts(verdicts, part_verdicts)
+                    left <<- left - 1L
+                    if (left == 0L) done_batch(verdicts)
+                })
+            }
+        })
+    }
+
+    finish <- function(batch_results) {
+        # Merge the per-batch id -> raw-verdict maps (and the id -> reason maps the
+        # model supplies for EQUIVALENT verdicts).
+        verdicts <- character(0)
+        reasons <- character(0)
+        for (r in batch_results) {
+            verdicts <- c(verdicts, r)
+            r_reasons <- attr(r, "reasons")
+            if (!is.null(r_reasons)) {
+                reasons <- c(reasons, r_reasons)
             }
         }
-        verdicts
+
+        equiv_count <- 0
+        not_equiv_count <- 0
+        unknown_count <- 0
+        for (mid in ids) {
+            raw <- if (mid %in% names(verdicts)) verdicts[[mid]] else NA_character_
+            cls <- classify_equivalence_verdict(raw)
+            survived_mutants[[mid]]$equivalent <- cls$equivalent
+            survived_mutants[[mid]]$equivalence_status <- cls$status
+            if (isTRUE(cls$equivalent)) {
+                equiv_count <- equiv_count + 1
+                # Reasons are only requested (and stored) for EQUIVALENT mutants:
+                # the rare, high-stakes calls worth auditing.
+                if (mid %in% names(reasons)) {
+                    survived_mutants[[mid]]$equivalence_reason <- unname(reasons[[mid]])
+                    if (report) message(sprintf("  EQUIVALENT %s: %s", mid, reasons[[mid]]))
+                } else if (report) {
+                    message(sprintf("  EQUIVALENT %s (no reason given)", mid))
+                }
+            } else if (isFALSE(cls$equivalent)) {
+                not_equiv_count <- not_equiv_count + 1
+            } else {
+                unknown_count <- unknown_count + 1
+            }
+        }
+
+        if (report) {
+            message("Equivalence Analysis Summary:")
+            message(sprintf("  Equivalent:     %d", equiv_count))
+            message(sprintf("  Not Equivalent: %d", not_equiv_count))
+            message(sprintf("  Uncertain:      %d", unknown_count))
+        }
+
+        # A failed batch produced no verdicts, so its mutants are Uncertain; the
+        # eq_error attribute carries the cause (HTTP body, network error) when known.
+        failed <- vapply(batch_results, function(r) all(is.na(r)), logical(1))
+        eq_errors <- unlist(
+            lapply(batch_results, function(r) attr(r, "eq_error", exact = TRUE)),
+            use.names = FALSE
+        )
+        attr(survived_mutants, "eq_n_batches") <- length(batches)
+        attr(survived_mutants, "eq_failed_batches") <- sum(failed)
+        attr(survived_mutants, "eq_errors") <- eq_errors
+        if (report && any(failed)) {
+            message(sprintf(
+                "  Note: %d of %d batch(es) produced no verdicts; their mutants are counted as Uncertain.",
+                sum(failed), length(batches)
+            ))
+            for (error in utils::head(unique(eq_errors[nzchar(eq_errors)]), 3L)) {
+                message(sprintf("    - %s", error))
+            }
+        }
+
+        survived_mutants
     }
 
     if (report) {
@@ -153,89 +217,46 @@ identify_equivalent_mutants <- function(src_file, survived_mutants, api_config =
             length(ids), basename(src_file), length(batches)
         ))
     }
-
-    # API calls are network-bound, so run batches concurrently when possible.
-    use_parallel <- workers > 1 && length(batches) > 1 && supports_multicore()
-    batch_results <- if (use_parallel) {
-        parallel::mclapply(batches, classify_batch, mc.cores = min(workers, length(batches)))
-    } else {
-        lapply(batches, classify_batch)
+    batch_results <- vector("list", length(batches))
+    left <- length(batches)
+    for (i in seq_along(batches)) {
+        local({
+            index <- i
+            classify_batch(batches[[index]], function(verdicts) {
+                batch_results[[index]] <<- verdicts
+                left <<- left - 1L
+                on_batch()
+                if (left == 0L) done(finish(batch_results))
+            })
+        })
     }
+    invisible(NULL)
+}
 
-    # Merge the per-batch id -> raw-verdict maps (and the id -> reason maps the
-    # model supplies for EQUIVALENT verdicts).
-    verdicts <- character(0)
-    reasons <- character(0)
-    for (r in batch_results) {
-        if (!is.null(r) && !inherits(r, "try-error")) {
-            verdicts <- c(verdicts, r)
-            r_reasons <- attr(r, "reasons")
-            if (!is.null(r_reasons)) {
-                reasons <- c(reasons, r_reasons)
-            }
-        }
+# The id -> verdict map of one answer, with the model's reasons as an attribute.
+response_verdicts <- function(response, batch_ids, verbose = FALSE) {
+    if (inherits(response, "openai_api_error")) {
+        return(structure(character(0), eq_error = response$message))
     }
-
-    equiv_count <- 0
-    not_equiv_count <- 0
-    unknown_count <- 0
-    for (mid in ids) {
-        raw <- if (mid %in% names(verdicts)) verdicts[[mid]] else NA_character_
-        cls <- classify_equivalence_verdict(raw)
-        survived_mutants[[mid]]$equivalent <- cls$equivalent
-        survived_mutants[[mid]]$equivalence_status <- cls$status
-        if (isTRUE(cls$equivalent)) {
-            equiv_count <- equiv_count + 1
-            # Reasons are only requested (and stored) for EQUIVALENT mutants:
-            # the rare, high-stakes calls worth auditing.
-            if (mid %in% names(reasons)) {
-                survived_mutants[[mid]]$equivalence_reason <- unname(reasons[[mid]])
-                if (report) message(sprintf("  EQUIVALENT %s: %s", mid, reasons[[mid]]))
-            } else if (report) {
-                message(sprintf("  EQUIVALENT %s (no reason given)", mid))
-            }
-        } else if (isFALSE(cls$equivalent)) {
-            not_equiv_count <- not_equiv_count + 1
-        } else {
-            unknown_count <- unknown_count + 1
-        }
+    if (is.null(response) || is.null(response$choices) || length(response$choices) == 0) {
+        return(structure(character(0), eq_error = "empty or malformed API response"))
     }
-
-    if (report) {
-        message("Equivalence Analysis Summary:")
-        message(sprintf("  Equivalent:     %d", equiv_count))
-        message(sprintf("  Not Equivalent: %d", not_equiv_count))
-        message(sprintf("  Uncertain:      %d", unknown_count))
+    content <- response$choices[[1]]$message$content
+    if (verbose) {
+        message("Answer received from OpenAI API:\n", content)
     }
-
-    # Record batch outcomes so a caller running many batches in parallel (where
-    # the per-call warnings from forked workers may not surface) can report how
-    # many failed and why. A failed batch produced no verdicts (NULL/empty), so
-    # its mutants fell through to NA / "DONT KNOW" (Uncertain); the eq_error
-    # attribute carries the cause (HTTP body, network error) where known.
-    failed <- vapply(
-        batch_results,
-        function(r) is.null(r) || inherits(r, "try-error") || all(is.na(r)),
-        logical(1)
-    )
-    eq_errors <- unlist(
-        lapply(batch_results, function(r) attr(r, "eq_error", exact = TRUE)),
-        use.names = FALSE
-    )
-    attr(survived_mutants, "eq_n_batches") <- length(batches)
-    attr(survived_mutants, "eq_failed_batches") <- sum(failed)
-    attr(survived_mutants, "eq_errors") <- eq_errors
-    if (report && any(failed)) {
-        message(sprintf(
-            "  Note: %d of %d batch(es) produced no verdicts; their mutants are counted as Uncertain.",
-            sum(failed), length(batches)
-        ))
-        for (error in utils::head(unique(eq_errors[nzchar(eq_errors)]), 3L)) {
-            message(sprintf("    - %s", error))
-        }
+    verdicts <- parse_equivalence_verdicts(content)
+    if (is.null(verdicts)) {
+        # Not valid JSON, e.g. an answer cut off by the output token limit:
+        # keep the verdicts of its complete entries.
+        verdicts <- salvage_equivalence_verdicts(content)
     }
-
-    return(survived_mutants)
+    if (is.null(verdicts)) {
+        # Strict per-line scan: matches each id literally, with the verdict on
+        # the same line, so verdicts do not bleed between mutants.
+        verdicts <- fallback_line_verdicts(content, batch_ids)
+    }
+    verdicts
 }
 
 #' Create a prompt for equivalent mutant detection
@@ -292,110 +313,7 @@ create_equivalent_mutant_prompt <- function(original_code, mutant_details) {
     return(prompt)
 }
 
-#' Call OpenAI API
-#'
-#' Makes a POST request to the OpenAI Chat Completions API.
-#'
-#' @param prompt The prompt to send to the API
-#' @param config API configuration with key and model information
-#'
-#' Requests refused for rate limiting (HTTP 429) or by an overloaded gateway
-#' (502, 503, 504) are retried with exponential backoff, honouring a
-#' `Retry-After` header when the server sends one. Network errors are retried
-#' twice. A request may wait up to 30 minutes for the first byte of the answer,
-#' as reasoning models send nothing while they think.
-#'
-#' @param max_attempts Maximum number of requests, including the first one.
-#'
-#' @return On success, the parsed API response. On failure, an
-#'   `openai_api_error` object: a list with a `message` describing the cause
-#'   (HTTP status plus response body, or the network error), so callers can
-#'   surface *why* a request failed rather than a bare `NULL`.
-#' @keywords internal
-call_openai_api <- function(prompt, config, max_attempts = 8L) {
-    api_error <- function(message) {
-        structure(list(message = message), class = "openai_api_error")
-    }
-    tryCatch(
-        {
-            # Create the request body without temperature parameter
-            request_body <- list(
-                model = config$model,
-                messages = list(
-                    list(
-                        role = "system",
-                        content = paste0(
-                            "You are a precise program-analysis assistant for the R ",
-                            "language. You decide whether a mutant of an R function is ",
-                            "semantically equivalent to the original across all possible ",
-                            "inputs. You are conservative: when equivalence is not ",
-                            "certain, you answer DONT_KNOW rather than guess. You reply ",
-                            "with valid JSON only, with no prose or markdown."
-                        )
-                    ),
-                    list(
-                        role = "user",
-                        content = prompt
-                    )
-                )
-            )
-
-            # Convert to JSON with proper settings
-            json_body <- jsonlite::toJSON(request_body, auto_unbox = TRUE)
-
-            # Resolve the endpoint from the (OpenAI-compatible) base URL so the
-            # same code can target alternative providers.
-            base_url <- config$base_url
-            if (is.null(base_url) || !nzchar(base_url)) {
-                base_url <- "https://api.openai.com/v1"
-            }
-
-            url <- build_chat_completions_url(base_url)
-            network_errors <- 0L
-            for (attempt in seq_len(max_attempts)) {
-                response <- tryCatch(post_chat_completion(url, config$api_key, json_body),
-                                     error = function(e) e)
-                if (inherits(response, "error")) {
-                    # Network errors (broken pipe, stalled connection) are
-                    # usually transient: retry them, but only twice.
-                    network_errors <- network_errors + 1L
-                    if (network_errors > 2L || attempt == max_attempts) stop(response)
-                    openai_sleep(2^network_errors)
-                    next
-                }
-                code <- response$status_code
-                if (!(code %in% c(429L, 502L, 503L, 504L)) || attempt == max_attempts) {
-                    break
-                }
-                openai_sleep(retry_delay(response, attempt))
-            }
-            if (code == 200) {
-                return(http_response_json(response))
-            }
-            # Keep the response body, not just the status reason: providers put
-            # the actionable detail there (e.g. "Invalid model name passed in
-            # model=qwen-3.5"). Trim so one bad batch cannot flood the console.
-            body <- tryCatch(
-                http_response_text(response),
-                error = function(e) ""
-            )
-            body <- gsub("\\s+", " ", trimws(as.character(body)))
-            if (nchar(body) > 300) body <- paste0(substr(body, 1, 300), "...")
-            api_error(sprintf("HTTP %s%s", code, if (nzchar(body)) paste0(": ", body) else ""))
-        },
-        error = function(e) {
-            api_error(conditionMessage(e))
-        }
-    )
-}
-
 # nocov end
-
-post_chat_completion <- function(url, api_key, json_body) {
-    # A reasoning model sends nothing until its answer is ready; the curl
-    # package's default aborts after 600 s without data.
-    http_request(url, api_key, body = json_body, low_speed_time = 1800L) # nocov
-}
 
 # Minimal HTTP client on top of the curl package. Sends a GET, or a POST of the
 # JSON `body` when one is given, with a bearer token. Returns
@@ -403,18 +321,28 @@ post_chat_completion <- function(url, api_key, json_body) {
 # Transport failures (DNS, refused connection, timeout) are thrown as errors.
 http_request <- function(url, api_key, body = NULL, timeout = NULL,
                          low_speed_time = NULL) {
-    handle <- curl::new_handle()
+    handle <- http_handle(url, api_key, body, timeout, low_speed_time)
+    as_http_response(curl::curl_fetch_memory(url, handle = handle))
+}
+
+http_handle <- function(url, api_key, body = NULL, timeout = NULL,
+                        low_speed_time = NULL) {
+    handle <- curl::new_handle(url = url)
     headers <- list(Authorization = paste("Bearer", api_key))
     if (!is.null(body)) {
         headers[["Content-Type"]] <- "application/json"
         curl::handle_setopt(handle, post = TRUE, postfields = as.character(body))
     }
     if (!is.null(timeout)) curl::handle_setopt(handle, timeout = timeout)
+    # The curl package's default aborts after 600 s without data.
     if (!is.null(low_speed_time)) {
         curl::handle_setopt(handle, low_speed_time = low_speed_time)
     }
     do.call(curl::handle_setheaders, c(list(handle), headers))
-    res <- curl::curl_fetch_memory(url, handle = handle)
+    handle
+}
+
+as_http_response <- function(res) {
     list(
         status_code = res$status_code,
         headers = curl::parse_headers_list(res$headers),

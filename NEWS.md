@@ -1,14 +1,15 @@
 # mutator (development version)
 
 - Fewer dependencies: covr is now suggested (without it, coverage-guided
-  selection is skipped), httr is replaced by curl, and future and furrr by the
-  parallel package.
-- Mutants now run from the main R session, which starts each mutant's install
-  and test processes and waits on all of them at once, instead of from worker
-  processes. The same code runs on every platform, including Windows and the
-  RStudio console, and the timeout calibration now also runs there. A progress
-  bar is shown in interactive sessions (option `mutator.progress`), and a
-  timeout also kills the processes the tests started.
+  selection is skipped), httr is replaced by curl, future and furrr by the
+  parallel package, and pbmcapply is no longer used.
+- Mutants and equivalent-mutant detection now run from the main R session, 
+  which starts each mutant's install and test processes and waits on all of 
+  them at once, instead of from worker processes. The same code runs on every
+  platform, including Windows and the RStudio console, and the timeout 
+  calibration now also runs there. A progress bar is shown in interactive 
+  sessions (option `mutator.progress`), and a timeout also kills the processes
+  the tests started.
 - New `changes` argument of `mutate_package()` and `mutate_file()` to mutate
   only changed lines, given as a data frame of line ranges, read from a
   unified diff with the new `diff_changes()`, or taken from git with the new

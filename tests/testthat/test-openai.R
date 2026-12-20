@@ -106,7 +106,7 @@ test_that("identify_equivalent_mutants batches requests and merges all verdicts"
     testthat::local_mocked_bindings(
         # Stand in for the network call: answer only the ids in *this* batch's
         # prompt, so we verify each batch is self-contained and all merge.
-        call_openai_api = function(prompt, config) {
+        start_chat_request = chat_answers(function(prompt) {
             calls <<- calls + 1
             ids <- unique(gsub('"', "", regmatches(prompt, gregexpr('"m_[0-9]+"', prompt))[[1]]))
             entries <- vapply(ids, function(id) {
@@ -114,7 +114,7 @@ test_that("identify_equivalent_mutants batches requests and merges all verdicts"
             }, character(1))
             content <- sprintf('{"results":[%s]}', paste(entries, collapse = ","))
             list(choices = list(list(message = list(content = content))))
-        },
+        }),
         .package = "mutator"
     )
 
@@ -193,12 +193,12 @@ test_that("equivalence reasons are captured only for EQUIVALENT verdicts", {
         m_neq = list(mutation_info = "'+' -> '*'")
     )
     testthat::local_mocked_bindings(
-        call_openai_api = function(prompt, config) {
+        start_chat_request = chat_answers(function(prompt) {
             list(choices = list(list(message = list(content = paste0(
                 '{"results":[{"id":"m_eq","verdict":"EQUIVALENT","reason":"x is unused"},',
                 '{"id":"m_neq","verdict":"NOT_EQUIVALENT"}]}'
             )))))
-        },
+        }),
         .package = "mutator"
     )
     res <- identify_equivalent_mutants(src, survived, api_config = list(api_key = "k", model = "m"))
@@ -434,11 +434,11 @@ test_that("detectEqMutants runs the real equivalence workflow for underscore fil
         },
         # Stub only the network call; identify_equivalent_mutants (incl. the
         # readLines(src_file) that used to crash) runs for real.
-        call_openai_api = function(prompt, config) {
+        start_chat_request = chat_answers(function(prompt) {
             list(choices = list(list(message = list(
                 content = paste0("Mutant ", expected_id, ": EQUIVALENT")
             ))))
-        },
+        }),
         .package = "mutator"
     )
 

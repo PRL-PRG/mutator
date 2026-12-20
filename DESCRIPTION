@@ -29,7 +29,6 @@ Suggests:
     xml2,
     pkgbuild,
     cli,
-    pbmcapply,
     knitr,
     rmarkdown,
     tinytest
