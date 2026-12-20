@@ -57,6 +57,8 @@ All inputs are optional.
 | `coverage-backend` | `record_tests` | How coverage is attributed to tests. `"per_file"` gives exact file-level attribution (no helper-file fallback), at the cost of relying on covr internals. |
 | `exclude-files` | `""` | Glob patterns of `R/` files to skip. |
 | `operators` | `""` | Mutation operators, e.g. `"default, seq_idiom, -bool_flip"`. Empty uses the default set. See [`mutation_operators()`](https://prl-prg.github.io/mutator/reference/mutation_operators.md). |
+| `changes` | `""` | Mutate only changed code: `pr` for a pull request’s changes, or a git ref. Empty mutates the whole package. See below. |
+| `changes-scope` | `lines` | `functions` mutates whole functions with changes instead of the changed lines only. |
 | `badge-label` | `mutator` | Label shown on the shields.io badge. |
 | `deploy-badge` | `false` | Publish a badge. Requires `contents: write`. |
 | `badge-branch` | `gh-pages` | Branch the badge JSON is deployed to. |
@@ -145,6 +147,39 @@ failing.
 The measured score, its confidence interval, and the killed, survived,
 and hanged counts appear in the run’s Summary tab and in the uploaded
 artifact regardless of whether a threshold is set.
+
+## Mutating only the changes of a pull request
+
+On a large package, a full run on every pull request is slow, and most
+mutants are in code the pull request did not touch. Set `changes: pr` to
+mutate only the lines the pull request changes:
+
+``` yaml
+jobs:
+  mutation:
+    uses: PRL-PRG/mutator/.github/workflows/mutation-testing.yaml@v0.3.0
+    with:
+      changes: pr
+```
+
+The changes are taken with
+`git_changes(since = "origin/<base branch>")`, so the workflow checks
+out the full history. On other events, such as a push to `main`,
+`changes: pr` mutates the whole package, so the badge still shows the
+score of the whole package. A git ref instead of `pr`, such as
+`origin/main`, mutates the changes since that ref on every event.
+
+When the pull request changes no R code, the run stops before the test
+suite: no mutant is tested, the score is reported as none, and
+`fail-under` does not fail the job.
+
+Set `changes-scope: functions` to mutate the whole functions that the
+pull request changes, including functions where lines were only removed.
+It tests more mutants.
+
+A score on a few changed lines rests on a few mutants, so its confidence
+interval is wide. Prefer a lower `fail-under` for such runs, or leave it
+empty and read the surviving mutants in the uploaded results.
 
 ## Badge
 

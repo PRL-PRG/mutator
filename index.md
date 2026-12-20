@@ -177,7 +177,8 @@ Pin to a released tag such as `@v0.3.0`; the workflow is versioned with
 the mutator package, so the tag matches the package version. It installs
 mutator from CRAN and falls back to the matching GitHub tag when CRAN
 cannot provide it; `mutator-source: r-universe` or
-`mutator-source: github` picks another source. Set `deploy-badge: true`
+`mutator-source: github` picks another source. Set `changes: pr` to
+mutate only the lines a pull request changes. Set `deploy-badge: true`
 (with `contents: write` permission) to publish a shields.io badge. See
 the [Continuous integration
 vignette](https://prl-prg.github.io/mutator/articles/continuous-integration.html)

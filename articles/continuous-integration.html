@@ -183,6 +183,19 @@ e.g. <code>"default, seq_idiom, -bool_flip"</code>. Empty uses the
 default set. See <code><a href="../reference/mutation_operators.html">mutation_operators()</a></code>.</td>
 </tr>
 <tr class="even">
+<td><code>changes</code></td>
+<td><code>""</code></td>
+<td>Mutate only changed code: <code>pr</code> for a pull request’s
+changes, or a git ref. Empty mutates the whole package. See below.</td>
+</tr>
+<tr class="odd">
+<td><code>changes-scope</code></td>
+<td><code>lines</code></td>
+<td>
+<code>functions</code> mutates whole functions with changes instead
+of the changed lines only.</td>
+</tr>
+<tr class="even">
 <td><code>badge-label</code></td>
 <td><code>mutator</code></td>
 <td>Label shown on the shields.io badge.</td>
@@ -338,21 +351,51 @@ survived, and hanged counts appear in the run’s Summary tab and in the
 uploaded artifact regardless of whether a threshold is set.</p>
 </div>
 <div class="section level2">
+<h2 id="mutating-only-the-changes-of-a-pull-request">Mutating only the changes of a pull request<a class="anchor" aria-label="anchor" href="#mutating-only-the-changes-of-a-pull-request"></a>
+</h2>
+<p>On a large package, a full run on every pull request is slow, and
+most mutants are in code the pull request did not touch. Set
+<code>changes: pr</code> to mutate only the lines the pull request
+changes:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a><span class="at">  </span><span class="fu">mutation</span><span class="kw">:</span></span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> PRL-PRG/mutator/.github/workflows/mutation-testing.yaml@v0.3.0</span></span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a><span class="at">      </span><span class="fu">changes</span><span class="kw">:</span><span class="at"> pr</span></span></code></pre></div>
+<p>The changes are taken with
+<code>git_changes(since = "origin/&lt;base branch&gt;")</code>, so the
+workflow checks out the full history. On other events, such as a push to
+<code>main</code>, <code>changes: pr</code> mutates the whole package,
+so the badge still shows the score of the whole package. A git ref
+instead of <code>pr</code>, such as <code>origin/main</code>, mutates
+the changes since that ref on every event.</p>
+<p>When the pull request changes no R code, the run stops before the
+test suite: no mutant is tested, the score is reported as none, and
+<code>fail-under</code> does not fail the job.</p>
+<p>Set <code>changes-scope: functions</code> to mutate the whole
+functions that the pull request changes, including functions where lines
+were only removed. It tests more mutants.</p>
+<p>A score on a few changed lines rests on a few mutants, so its
+confidence interval is wide. Prefer a lower <code>fail-under</code> for
+such runs, or leave it empty and read the surviving mutants in the
+uploaded results.</p>
+</div>
+<div class="section level2">
 <h2 id="badge">Badge<a class="anchor" aria-label="anchor" href="#badge"></a>
 </h2>
 <p>Set <code>deploy-badge: true</code> and grant the caller job
 <code>contents: write</code>. The workflow writes a <a href="https://shields.io/endpoint" class="external-link">shields.io endpoint</a> JSON file and
 deploys it to <code>gh-pages</code> (or <code>badge-branch</code>):</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a><span class="at">  </span><span class="fu">mutation</span><span class="kw">:</span></span>
-<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
-<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> write</span></span>
-<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> PRL-PRG/mutator/.github/workflows/mutation-testing.yaml@v0.3.0</span></span>
-<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
-<span id="cb5-7"><a href="#cb5-7" tabindex="-1"></a><span class="at">      </span><span class="fu">deploy-badge</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span></code></pre></div>
+<div class="sourceCode" id="cb6"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a><span class="at">  </span><span class="fu">mutation</span><span class="kw">:</span></span>
+<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> write</span></span>
+<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> PRL-PRG/mutator/.github/workflows/mutation-testing.yaml@v0.3.0</span></span>
+<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a><span class="at">      </span><span class="fu">deploy-badge</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span></code></pre></div>
 <p>Reference the badge in your README, replacing
 <code>OWNER/REPO</code>:</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="al">![mutator](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OWNER/REPO/gh-pages/mutation-score.json)</span></span></code></pre></div>
+<div class="sourceCode" id="cb7"><pre class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="al">![mutator](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OWNER/REPO/gh-pages/mutation-score.json)</span></span></code></pre></div>
 <p>This reads the JSON straight from <code>badge-branch</code> via
 <code>raw.githubusercontent.com</code>, so no GitHub Pages setup is
 needed. If you instead fetch it through a pkgdown Pages site
@@ -378,8 +421,8 @@ GitHub, which is provided automatically. You only need to set
 to a branch. Pull request runs never deploy the badge.</p>
 <p>If your package depends on packages that are not on CRAN, pass them
 through <code>extra-packages</code> as pak specs:</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
-<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a><span class="at">      </span><span class="fu">extra-packages</span><span class="kw">:</span><span class="at"> </span><span class="st">"github::owner/dependency, any::somePackage"</span></span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a><span class="at">      </span><span class="fu">extra-packages</span><span class="kw">:</span><span class="at"> </span><span class="st">"github::owner/dependency, any::somePackage"</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="tuning-the-run">Tuning the run<a class="anchor" aria-label="anchor" href="#tuning-the-run"></a>
