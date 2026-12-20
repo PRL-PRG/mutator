@@ -24,6 +24,8 @@
 #                           changes, the whole package on other events) or a
 #                           git ref to compare with (default: whole package)
 #   MUTATOR_CHANGES_SCOPE   "lines" (default) or "functions"
+#   MUTATOR_BASELINE_BRANCH branch the badge is deployed to: runs with changes
+#                           show the whole-package score of the last full run
 #   MUTATOR_FAIL_UNDER      fail the job if the score (%) is below this number
 #   MUTATOR_SHOW_CONFIDENCE_INTERVAL "true"/"false" show sampled-score CI
 #   MUTATOR_BADGE_LABEL     badge label (default "mutator")
@@ -112,6 +114,48 @@ format_badge_message <- function(score, ci = NULL, confidence = 0.95,
   }
 }
 
+# "66.3%" and " (95% CI [56.3%, 75.0%])", or "none" and " (no mutant tested)".
+score_parts <- function(score, ci = NULL, confidence = 0.95) {
+  if (is.null(score) || is.na(score)) return(c("none", " (no mutant tested)"))
+  c(format_score(score), if (is.null(ci)) "" else {
+    sprintf(" (%g%% CI [%.1f%%, %.1f%%])", 100 * confidence, ci[1], ci[2])
+  })
+}
+
+# ---- whole-package score ---------------------------------------------------
+
+# What the last whole-package run deployed to `branch`: its summary, or only
+# its badge for runs of older versions. NULL when there is neither.
+read_baseline <- function(pkg_dir, branch) {
+  if (is.null(branch)) return(NULL)
+  show <- function(file) {
+    tryCatch({
+      res <- processx::run("git", c("show", sprintf("origin/%s:%s", branch, file)),
+        wd = pkg_dir, error_on_status = FALSE)
+      if (res$status == 0L) jsonlite::fromJSON(res$stdout)
+    }, error = function(e) NULL)
+  }
+  summary <- show("mutation-summary.json")
+  if (!is.null(summary)) return(summary)
+  badge <- show("mutation-score.json")
+  if (is.character(badge$message)) list(message = badge$message)
+}
+
+format_baseline <- function(baseline, show_ci = TRUE) {
+  score <- if (is.character(baseline$message)) {
+    baseline$message
+  } else {
+    confidence <- if (is.numeric(baseline$confidence)) baseline$confidence else 0.95
+    paste(score_parts(baseline$score, if (show_ci) baseline$ci, confidence), collapse = "")
+  }
+  commit <- if (is.character(baseline$commit) && nzchar(baseline$commit)) {
+    sprintf(" of `%s`", substr(baseline$commit, 1, 7))
+  } else {
+    ""
+  }
+  sprintf("Whole package: %s, at the last full run%s.", score, commit)
+}
+
 # ---- run -------------------------------------------------------------------
 
 main <- function() {
@@ -171,11 +215,15 @@ main <- function() {
   message(sprintf("Running mutation testing on '%s' with %d core(s).",
                   pkg_dir, cores))
 
+  # The badge and the summary deployed with it are for the whole package.
+  whole_package <- is.null(since)
   result <- tryCatch(
     do.call(mutator::mutate_package, args),
     error = function(err) {
-      write_badge("failing", "red")
-      message("Mutation testing could not run; wrote a 'failing' badge.")
+      if (whole_package) {
+        write_badge("failing", "red")
+        message("Mutation testing could not run; wrote a 'failing' badge.")
+      }
       stop(conditionMessage(err), call. = FALSE)
     }
   )
@@ -189,27 +237,34 @@ main <- function() {
   badge_message <- format_badge_message(
     score, summary$mutation_score_ci, confidence, show_ci
   )
-  write_badge(badge_message, mutation_badge_color(score))
+  if (whole_package) {
+    write_badge(badge_message, mutation_badge_color(score))
+    jsonlite::write_json(
+      list(
+        score = score, ci = summary$mutation_score_ci, confidence = confidence,
+        tested = summary$tested, generated = summary$generated,
+        commit = env_chr("GITHUB_SHA", "")
+      ),
+      file.path(out_dir, "mutation-summary.json"),
+      auto_unbox = TRUE, pretty = TRUE, digits = NA, null = "null", na = "null"
+    )
+  }
   message(sprintf("Mutation score: %s (%d killed / %d tested)",
                   score_label, summary$killed, summary$tested))
 
   # GitHub Actions job summary (Markdown), when running inside Actions.
   step_summary <- Sys.getenv("GITHUB_STEP_SUMMARY", unset = "")
   if (nzchar(step_summary)) {
-    ci <- if (show_ci) summary$mutation_score_ci else NULL
-    score_summary <- if (is.na(score)) {
-      "**Score: none** (no mutant tested)"
-    } else if (is.null(ci)) {
-      sprintf("**Score: %s**", score_label)
-    } else {
-      sprintf("**Score: %s** (%g%% CI [%.1f%%, %.1f%%])",
-              score_label, 100 * confidence, ci[1], ci[2])
+    parts <- score_parts(score, if (show_ci) summary$mutation_score_ci, confidence)
+    baseline <- if (!whole_package) {
+      read_baseline(pkg_dir, env_chr("MUTATOR_BASELINE_BRANCH"))
     }
     lines <- c(
       "## Mutation testing", "",
-      score_summary, "",
-      if (!is.null(since)) c(sprintf("Mutated changed %s since `%s` only.",
+      sprintf("**Score: %s**%s", parts[1], parts[2]), "",
+      if (!whole_package) c(sprintf("Mutated changed %s since `%s` only.",
         if (identical(scope, "functions")) "functions" else "lines", since), ""),
+      if (!is.null(baseline)) c(format_baseline(baseline, show_ci), ""),
       "| Metric | Value |", "| --- | --- |",
       sprintf("| Generated | %d |", summary$generated),
       sprintf("| Tested | %d |", summary$tested),

@@ -289,6 +289,7 @@ jobs:
           MUTATOR_OPERATORS: ${{ inputs.operators }}
           MUTATOR_CHANGES: ${{ inputs.changes }}
           MUTATOR_CHANGES_SCOPE: ${{ inputs.changes-scope }}
+          MUTATOR_BASELINE_BRANCH: ${{ inputs.badge-branch }}
           MUTATOR_FAIL_UNDER: ${{ inputs.fail-under }}
           MUTATOR_SHOW_CONFIDENCE_INTERVAL: ${{ inputs.show-confidence-interval }}
           MUTATOR_BADGE_LABEL: ${{ inputs.badge-label }}
@@ -302,7 +303,8 @@ jobs:
           path: mutation-results
 
       - name: Deploy badge
-        if: ${{ always() && inputs.deploy-badge && github.event_name != 'pull_request' }}
+        # Runs mutating only changes write no badge.
+        if: ${{ always() && inputs.deploy-badge && github.event_name != 'pull_request' && (inputs.changes == '' || inputs.changes == 'pr') }}
         uses: JamesIves/github-pages-deploy-action@d92aa235d04922e8f08b40ce78cc5442fcfbfa2f # v4.8.0
         with:
           clean: false
