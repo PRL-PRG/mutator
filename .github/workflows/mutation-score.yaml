@@ -19,6 +19,8 @@ jobs:
       # nothing is installed from CRAN, r-universe or GitHub.
       mutator-source: local
       target-margin: "0.10"
+      # Only the changed lines in pull requests; the whole package on pushes.
+      changes: pr
       isolate: true
       # Exact file-level coverage attribution (no helper-file fallback), so each
       # mutant runs only the test file(s) that cover it.

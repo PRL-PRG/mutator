@@ -16,6 +16,9 @@
   R file changed, `mutate_package()` stops before running the test suite.
   With `changes_scope = "functions"`, all the mutants of the functions that
   the changes touch are kept.
+- New `changes` and `changes-scope` inputs of the reusable workflow: `changes:
+  pr` mutates only what a pull request changes, and the whole package on other
+  events.
 - The mutation score is `NA`, not 0, when no mutant was tested.
 - Line-deletion mutants could delete a line outside the allowed ones when only
   one line was allowed.

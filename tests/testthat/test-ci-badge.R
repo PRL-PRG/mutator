@@ -24,3 +24,73 @@ test_that("CI badge message can hide an available confidence interval", {
     "83.2%"
   )
 })
+
+ci_env <- function() {
+  ci <- new.env(parent = globalenv())
+  sys.source(system.file("ci", "mutation-score.R", package = "mutator"), envir = ci)
+  ci
+}
+
+test_that("CI changes: pr uses the pull request's base, other refs as they are", {
+  ci <- ci_env()
+  expect_identical(ci$changes_since("pr", "main"), "origin/main")
+  expect_message(expect_null(ci$changes_since("pr", NULL)), "whole package")
+  expect_identical(ci$changes_since("HEAD~1", NULL), "HEAD~1")
+  expect_null(ci$changes_since(NULL, "main"))
+})
+
+# A pull request on a small package: origin/main is the base, the branch
+# commits `files`.
+ci_pull_request <- function(files) {
+  repo <- make_git_repo(list(
+    "DESCRIPTION" = c("Package: ciPkg", "Version: 0.1.0", "Title: T",
+      "Description: T.", "Author: A", "License: MIT"),
+    "NAMESPACE" = "exportPattern(\"^[[:alpha:]]+\")",
+    "R/a.R" = c("f <- function(x) {", "  y <- x + 1", "  y * 2", "}"),
+    "tests/testthat/test-a.R" = "test_that('f', expect_equal(f(1), 4))"
+  ))
+  git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+  git(repo, "checkout", "-q", "-b", "pr")
+  write_files(repo, files)
+  git(repo, "commit", "-q", "-am", "pr")
+  repo
+}
+
+run_ci <- function(repo) {
+  vars <- c(
+    MUTATOR_PKG_DIR = repo, MUTATOR_OUT_DIR = tempfile("ci_out_"),
+    MUTATOR_CORES = "1", MUTATOR_COVERAGE_GUIDED = "false", MUTATOR_TARGET_MARGIN = "",
+    MUTATOR_CHANGES = "pr", GITHUB_BASE_REF = "main", GITHUB_STEP_SUMMARY = tempfile()
+  )
+  old <- Sys.getenv(names(vars), unset = NA)
+  on.exit({
+    if (any(!is.na(old))) do.call(Sys.setenv, as.list(old[!is.na(old)]))
+    Sys.unsetenv(names(old)[is.na(old)])
+  }, add = TRUE)
+  do.call(Sys.setenv, as.list(vars))
+  result <- suppressMessages(ci_env()$main())
+  list(result = result, summary = readLines(vars[["GITHUB_STEP_SUMMARY"]]))
+}
+
+test_that("CI mutates only the lines a pull request changes", {
+  skip_if(Sys.which("git") == "")
+  repo <- ci_pull_request(list("R/a.R" = c("f <- function(x) {", "  y <- x + 1", "  2 * y", "}")))
+  on.exit(unlink(repo, recursive = TRUE, force = TRUE), add = TRUE)
+
+  ci <- run_ci(repo)
+  expect_identical(ci$result$changes$start, 3L)
+  expect_gt(ci$result$summary$tested, 0)
+  expect_true(all(vapply(ci$result$mutants, function(m) m$loc$start_line, integer(1)) == 3L))
+  expect_true("Mutated changed lines since `origin/main` only." %in% ci$summary)
+})
+
+test_that("CI reports no score when a pull request changes no R code", {
+  skip_if(Sys.which("git") == "")
+  repo <- ci_pull_request(list("DESCRIPTION" = c("Package: ciPkg", "Version: 0.2.0",
+    "Title: T", "Description: T.", "Author: A", "License: MIT")))
+  on.exit(unlink(repo, recursive = TRUE, force = TRUE), add = TRUE)
+
+  ci <- run_ci(repo)
+  expect_identical(ci$result$summary$tested, 0L)
+  expect_true("**Score: none** (no mutant tested)" %in% ci$summary)
+})

@@ -104,6 +104,19 @@ on:
         description: Mutation operators (comma/space separated ids or families, "-" removes one), as in mutate_package(operators =). Empty uses the default set.
         type: string
         default: ""
+      changes:
+        description: >-
+          Mutate only changed code: "pr" for a pull request's changes (the whole
+          package on other events, e.g. for the badge), or a git ref such as
+          "origin/main" to compare with. Empty mutates the whole package.
+        type: string
+        default: ""
+      changes-scope:
+        description: >-
+          With changes, "lines" mutates the changed lines only, "functions" whole
+          functions with changes.
+        type: string
+        default: lines
       fail-under:
         description: Fail the job if the mutation score (percent) is below this number. Empty never fails.
         type: string
@@ -143,6 +156,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: ${{ inputs.submodules }}
+          # git_changes() needs the history back to the base ref.
+          fetch-depth: ${{ inputs.changes != '' && '0' || '1' }}
 
       - uses: r-lib/actions/setup-r@v2
         with:
@@ -272,6 +287,8 @@ jobs:
           MUTATOR_COVERAGE_BACKEND: ${{ inputs.coverage-backend }}
           MUTATOR_EXCLUDE_FILES: ${{ inputs.exclude-files }}
           MUTATOR_OPERATORS: ${{ inputs.operators }}
+          MUTATOR_CHANGES: ${{ inputs.changes }}
+          MUTATOR_CHANGES_SCOPE: ${{ inputs.changes-scope }}
           MUTATOR_FAIL_UNDER: ${{ inputs.fail-under }}
           MUTATOR_SHOW_CONFIDENCE_INTERVAL: ${{ inputs.show-confidence-interval }}
           MUTATOR_BADGE_LABEL: ${{ inputs.badge-label }}

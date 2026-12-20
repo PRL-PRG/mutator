@@ -20,6 +20,10 @@
 #   MUTATOR_COVERAGE_BACKEND "record_tests"/"per_file" coverage attribution backend
 #   MUTATOR_EXCLUDE_FILES   comma/space separated glob patterns to skip
 #   MUTATOR_OPERATORS       comma/space separated operator ids or families
+#   MUTATOR_CHANGES         mutate only changed code: "pr" (a pull request's
+#                           changes, the whole package on other events) or a
+#                           git ref to compare with (default: whole package)
+#   MUTATOR_CHANGES_SCOPE   "lines" (default) or "functions"
 #   MUTATOR_FAIL_UNDER      fail the job if the score (%) is below this number
 #   MUTATOR_SHOW_CONFIDENCE_INTERVAL "true"/"false" show sampled-score CI
 #   MUTATOR_BADGE_LABEL     badge label (default "mutator")
@@ -58,6 +62,19 @@ env_list <- function(name, default = NULL) {
   parts <- trimws(unlist(strsplit(value, "[,[:space:]]+")))
   parts <- parts[nzchar(parts)]
   if (length(parts) == 0L) default else parts
+}
+
+# ---- changes ---------------------------------------------------------------
+
+# The ref the changes are taken since, or NULL for the whole package.
+changes_since <- function(value, base_ref) {
+  if (is.null(value)) return(NULL)
+  if (!identical(value, "pr")) return(value)
+  if (is.null(base_ref)) {
+    message("Not a pull request: mutating the whole package.")
+    return(NULL)
+  }
+  paste0("origin/", base_ref)
 }
 
 # ---- score presentation ----------------------------------------------------
@@ -143,6 +160,12 @@ main <- function() {
   args$operators <- env_list("MUTATOR_OPERATORS")
   # NULL (unset) leaves mutate_package's default backend ("record_tests").
   args$coverage_backend <- env_chr("MUTATOR_COVERAGE_BACKEND")
+  since <- changes_since(env_chr("MUTATOR_CHANGES"), env_chr("GITHUB_BASE_REF"))
+  scope <- env_chr("MUTATOR_CHANGES_SCOPE", "lines")
+  if (!is.null(since)) {
+    args$changes <- mutator::git_changes(since = since, dir = pkg_dir)
+    args$changes_scope <- scope
+  }
   args <- args[!vapply(args, is.null, logical(1))]
 
   message(sprintf("Running mutation testing on '%s' with %d core(s).",
@@ -174,7 +197,9 @@ main <- function() {
   step_summary <- Sys.getenv("GITHUB_STEP_SUMMARY", unset = "")
   if (nzchar(step_summary)) {
     ci <- if (show_ci) summary$mutation_score_ci else NULL
-    score_summary <- if (is.null(ci)) {
+    score_summary <- if (is.na(score)) {
+      "**Score: none** (no mutant tested)"
+    } else if (is.null(ci)) {
       sprintf("**Score: %s**", score_label)
     } else {
       sprintf("**Score: %s** (%g%% CI [%.1f%%, %.1f%%])",
@@ -183,6 +208,8 @@ main <- function() {
     lines <- c(
       "## Mutation testing", "",
       score_summary, "",
+      if (!is.null(since)) c(sprintf("Mutated changed %s since `%s` only.",
+        if (identical(scope, "functions")) "functions" else "lines", since), ""),
       "| Metric | Value |", "| --- | --- |",
       sprintf("| Generated | %d |", summary$generated),
       sprintf("| Tested | %d |", summary$tested),
