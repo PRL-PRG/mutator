@@ -1,9 +1,10 @@
 ## Update
 
-This is a patch release fixing compatibility with 'covr' 4.0.0, now on CRAN,
-which changed how coverage counters are stored. 'mutator' now uses covr's new
-`current_coverage()` when it is available and falls back to the previous
-behaviour with older versions of 'covr'.
+This is a minor release. 'mutator' can now mutate only the code changed in a
+diff or in git, its test and equivalence-detection runs no longer fork worker
+processes, so they also run in parallel on Windows, and it has fewer
+dependencies: 'httr', 'future', 'furrr' and 'pbmcapply' are no longer used,
+and 'covr' moved to Suggests.
 
 ## R CMD check results
 

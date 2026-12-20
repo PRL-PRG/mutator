@@ -1,4 +1,4 @@
-# mutator (development version)
+# mutator 0.4.0
 
 - Fewer dependencies: covr is now suggested (without it, coverage-guided
   selection is skipped), httr is replaced by curl, future and furrr by the
