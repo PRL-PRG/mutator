@@ -349,7 +349,8 @@ test_that("mutate_package computes equivalent mutant summary when enabled", {
                 list(path = mut_paths[[3]], info = "m3")
             )
         },
-        identify_equivalent_mutants = function(src_file, file_mutants, api_config = NULL, ...) {
+        start_equivalence_analysis = function(queue, src_file, file_mutants, batch_size,
+                                              report, done, on_batch) {
             ids <- names(file_mutants)
             if (length(ids) >= 1) {
                 file_mutants[[ids[[1]]]]$equivalent <- TRUE
@@ -363,7 +364,7 @@ test_that("mutate_package computes equivalent mutant summary when enabled", {
                 file_mutants[[ids[[3]]]]$equivalent <- NA
                 file_mutants[[ids[[3]]]]$equivalence_status <- "DONT KNOW"
             }
-            file_mutants
+            done(file_mutants)
         },
         .package = "mutator"
     )
@@ -381,9 +382,9 @@ test_that("mutate_package computes equivalent mutant summary when enabled", {
         )
     })
 
-    expect_true(any(grepl("Equivalent:", output)))
-    expect_true(any(grepl("Not Equivalent:", output)))
-    expect_true(any(grepl("Uncertain:", output)))
+    expect_true(any(grepl("^  Equivalent: +1\\s*$", output)))
+    expect_true(any(grepl("^  Not Equivalent: +1\\s*$", output)))
+    expect_true(any(grepl("^  Uncertain: +1\\s*$", output)))
     expect_true(is.list(result))
     expect_true(length(result$package_mutants) >= 1)
 })

@@ -59,12 +59,15 @@ ci_pull_request <- function(files) {
 # Deploys `files` (named list of lines) to origin/gh-pages, as the badge step
 # would, without touching the checkout.
 add_badge_branch <- function(repo, files) {
-  tree <- tempfile()
-  writeLines(vapply(names(files), function(name) {
+  entries <- vapply(names(files), function(name) {
     blob_file <- tempfile()
     writeLines(files[[name]], blob_file)
-    sprintf("100644 blob %s\t%s", trimws(git(repo, "hash-object", "-w", blob_file)), name)
-  }, character(1)), tree)
+    sprintf("100644 blob %s\t%s\n", trimws(git(repo, "hash-object", "-w", blob_file)), name)
+  }, character(1))
+  # writeBin(): writeLines() would end lines with \r\n on Windows, and mktree
+  # would keep the \r in the file names.
+  tree <- tempfile()
+  writeBin(charToRaw(paste(entries, collapse = "")), tree)
   tree_id <- trimws(processx::run("git", "mktree", wd = repo, stdin = tree)$stdout)
   commit <- trimws(git(repo, "commit-tree", tree_id, "-m", "badge"))
   git(repo, "update-ref", "refs/remotes/origin/gh-pages", commit)
