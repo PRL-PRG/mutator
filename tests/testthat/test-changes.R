@@ -224,6 +224,8 @@ test_that("the summary reports the scope and a missing score", {
   result$changes <- data.frame(file = "a.R", start = 1L, end = 1L)
   expect_message(report_package_mutation_result(result, pkg_dir = "."),
     "Scope: +changed lines only")
+  expect_message(report_package_mutation_result(result, pkg_dir = ".",
+    detect_equivalence = TRUE), "Adjusted Score: +none")
 })
 
 as_ranges <- function(changes, repo) {

@@ -260,10 +260,12 @@ report_package_mutation_result <- function(result, pkg_dir,
     message(sprintf("  Uncertain:        %d", counts$uncertain))
     message(score_line)
     denominator <- counts$total - counts$equivalent
-    adjusted_score <- if (denominator > 0) 100 * counts$killed / denominator else 0
-    message(sprintf(
-      "  Adjusted Score:   %.2f%% (excluding equivalent mutants)", adjusted_score
-    ))
+    message(if (denominator > 0) {
+      sprintf("  Adjusted Score:   %.2f%% (excluding equivalent mutants)",
+        100 * counts$killed / denominator)
+    } else {
+      "  Adjusted Score:   none (no non-equivalent mutant tested)"
+    })
   } else {
     message(score_line)
   }
