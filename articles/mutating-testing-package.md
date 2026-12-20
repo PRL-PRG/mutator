@@ -93,7 +93,7 @@ result <- mutate_package(
 #> Timing (seconds):
 #>   Baseline run:          0.8
 #>   Mutant generation:     0.0
-#>   Test execution:        2.1
+#>   Test execution:        2.2
 #>   Equivalence detection: 0.0
 #> 
 #> Mutation Testing Summary:
@@ -178,9 +178,9 @@ improved_result <- mutate_package(
 #> Generated 11 mutants from 1 source files.
 #> Running the test suites of 2 mutants...
 #> Timing (seconds):
-#>   Baseline run:          0.7
+#>   Baseline run:          0.8
 #>   Mutant generation:     0.0
-#>   Test execution:        2.1
+#>   Test execution:        2.2
 #>   Equivalence detection: 0.0
 #> 
 #> Mutation Testing Summary:

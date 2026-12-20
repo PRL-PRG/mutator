@@ -369,6 +369,12 @@ workflow checks out the full history. On other events, such as a push to
 so the badge still shows the score of the whole package. A git ref
 instead of <code>pr</code>, such as <code>origin/main</code>, mutates
 the changes since that ref on every event.</p>
+<p>Runs of the whole package write <code>mutation-summary.json</code>
+next to the badge JSON, and <code>deploy-badge</code> deploys both to
+<code>badge-branch</code>. A run with <code>changes</code> reads that
+file and also shows the score of the whole package, from its last full
+run, in the Summary tab. Runs with <code>changes</code> never write the
+badge, so it always shows the score of the whole package.</p>
 <p>When the pull request changes no R code, the run stops before the
 test suite: no mutant is tested, the score is reported as none, and
 <code>fail-under</code> does not fail the job.</p>

@@ -29,7 +29,9 @@
   the changes touch are kept.
 - New `changes` and `changes-scope` inputs of the reusable workflow:
   `changes: pr` mutates only what a pull request changes, and the whole
-  package on other events.
+  package on other events. The job summary of a pull request also shows
+  the score of the whole package from the last run that deployed the
+  badge.
 - The mutation score is `NA`, not 0, when no mutant was tested.
 - Line-deletion mutants could delete a line outside the allowed ones
   when only one line was allowed.
