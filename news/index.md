@@ -1,5 +1,7 @@
 # Changelog
 
+## mutator (development version)
+
 ## mutator 0.4.0
 
 - Fewer dependencies: covr is now suggested (without it, coverage-guided
