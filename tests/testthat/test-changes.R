@@ -227,7 +227,7 @@ test_that("the summary reports the scope and a missing score", {
 })
 
 as_ranges <- function(changes, repo) {
-  changes$file <- substring(changes$file, nchar(repo) + 2L)
+  changes$file <- chartr("\\", "/", substring(changes$file, nchar(repo) + 2L))
   changes[order(changes$file, changes$start), , drop = FALSE]
 }
 
