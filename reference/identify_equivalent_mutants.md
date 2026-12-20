@@ -39,8 +39,8 @@ identify_equivalent_mutants(
 
 - workers:
 
-  Number of API requests to run concurrently (requires a forking
-  platform). Defaults to 1 (sequential).
+  Number of API requests to run concurrently. Defaults to 1
+  (sequential).
 
 - report:
 
