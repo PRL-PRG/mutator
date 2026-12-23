@@ -399,27 +399,32 @@ installed, mutator says so and runs the full suite for every mutant.
 Coverage attribution (and therefore speed-up) depends on the backend
 (`coverage_backend`):
 
-- **`"record_tests"`** (default) uses covr’s `record_tests` in a single
-  run and relies only on covr’s public output. Its limitation: covr
-  credits a covered line to the *deepest test-directory frame* on the
-  call stack, so when a test reaches package code through a function
-  defined in a `helper-*.R` / `setup-*.R` file (a common pattern), covr
-  attributes it to the helper, not the originating `test-*.R`. The true
-  triggering test is then unknown, so mutator conservatively runs the
-  **full suite** for that mutant. Packages that wrap their API in shared
-  test helpers therefore see less speed-up.
+- **`"per_test"`** (default) instruments the package once and runs the
+  suite a single time through a reporter that snapshots coverage per
+  top-level test block (`test_that()` or `describe()`). It reaches into
+  covr internals. For now, the mutant runs still run the whole test
+  files that hold the selected blocks.
 
-- **`"per_file"`** instruments the package once and runs the suite a
-  single time through a reporter that snapshots coverage per test file,
-  giving **exact file-level attribution** with no helper fallback, at
-  roughly the same cost as the single `record_tests` run (often faster
-  overall, since more mutants get a narrowed test set). It reaches into
-  covr internals, so it is opt-in:
+- **`"per_file"`** works the same way, per test file.
+
+- **`"record_tests"`** uses covr’s `record_tests` in a single run and
+  relies only on covr’s public output. Its limitation: covr credits a
+  covered line to the *deepest test-directory frame* on the call stack,
+  so when a test reaches package code through a function defined in a
+  `helper-*.R` / `setup-*.R` file (a common pattern), covr attributes it
+  to the helper, not the originating `test-*.R`. The true triggering
+  test is then unknown, so mutator conservatively runs the **full
+  suite** for that mutant. Packages that wrap their API in shared test
+  helpers therefore see less speed-up.
 
   ``` r
 
-  mutate_package("path/to/pkg", coverage_guided = TRUE, coverage_backend = "per_file")
+  mutate_package("path/to/pkg", coverage_guided = TRUE, coverage_backend = "record_tests")
   ```
+
+The reporter-based backends give exact attribution with no helper
+fallback, at roughly the same cost as the single `record_tests` run
+(often faster overall, since more mutants get a narrowed test set).
 
 Either way the pay-off is largest when the suite is big, many lines are
 uncovered, and tests exercise the code directly.

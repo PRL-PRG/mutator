@@ -54,7 +54,7 @@ All inputs are optional.
 | `timeout-seconds` | `""` | Per-mutant timeout. Empty derives it from the baseline run. |
 | `isolate` | `true` | Deep-copy `src/` and `tests/` per mutant, for non-hermetic suites. |
 | `coverage-guided` | `true` | Run only the tests covering each mutated line. Disabled automatically, with a warning, for installed-tests packages. |
-| `coverage-backend` | `record_tests` | How coverage is attributed to tests. `"per_file"` gives exact file-level attribution (no helper-file fallback), at the cost of relying on covr internals. |
+| `coverage-backend` | `per_test` | How coverage is attributed to tests: `"per_test"` (per top-level test block), `"per_file"` (per test file) or `"record_tests"` (covr’s own attribution, which falls back to the whole suite for code reached through helper files). |
 | `exclude-files` | `""` | Glob patterns of `R/` files to skip. |
 | `operators` | `""` | Mutation operators, e.g. `"default, seq_idiom, -bool_flip"`. Empty uses the default set. See [`mutation_operators()`](https://prl-prg.github.io/mutator/reference/mutation_operators.md). |
 | `changes` | `""` | Mutate only changed code: `pr` for a pull request’s changes, or a git ref. Empty mutates the whole package. See below. |

@@ -23,7 +23,7 @@ mutate_package(
   exclude_files = NULL,
   strategy = c("auto", "testthat", "tinytest", "tinytest-installed", "installed"),
   coverage_guided = TRUE,
-  coverage_backend = c("record_tests", "per_file"),
+  coverage_backend = c("per_test", "per_file", "record_tests"),
   target_margin = NULL,
   confidence = 0.95,
   max_show = 50L,
@@ -183,16 +183,16 @@ mutate_package(
   How `coverage_guided` attributes coverage to tests under the
   `testthat` strategy (ignored when `coverage_guided = FALSE` and for
   the tinytest strategies, which have a single per-file driver).
-  `"record_tests"` (the default) uses covr's `record_tests` in a single
-  run; it relies only on covr's public output but, because covr credits
-  a covered line to the deepest test-directory frame, code reached
-  through a `helper-*.R`/`setup-*.R` wrapper is attributed to the helper
-  rather than the originating `test-*.R` file, and such mutants
-  conservatively run the whole suite. `"per_file"` instruments the
-  package once and runs the suite a single time through a reporter that
-  snapshots coverage per test file, giving exact file-level attribution
-  (no helper fallback) at roughly the same cost; it depends on covr
-  internals, so it is opt-in.
+  `"per_test"` (the default) instruments the package once and runs the
+  suite a single time through a reporter that snapshots coverage per
+  top-level test block (`test_that()` or `describe()`). `"per_file"`
+  does the same per test file. Both depend on covr internals.
+  `"record_tests"` uses covr's `record_tests` in a single run and relies
+  only on covr's public output but, because covr credits a covered line
+  to the deepest test-directory frame, code reached through a
+  `helper-*.R`/`setup-*.R` wrapper is attributed to the helper rather
+  than the originating `test-*.R` file, and such mutants conservatively
+  run the whole suite.
 
 - target_margin:
 
@@ -347,9 +347,9 @@ result <- mutate_package(pkg, cores = 1, max_mutants = 1, timeout_seconds = 10)
 #>   R/add.R:1   '+' -> '-'
 #>     > 1 | add <- function(x, y) x + y
 #> Timing (seconds):
-#>   Baseline run:          1.1
+#>   Baseline run:          1.5
 #>   Mutant generation:     0.0
-#>   Test execution:        0.7
+#>   Test execution:        1.0
 #>   Equivalence detection: 0.0
 #> 
 #> Mutation Testing Summary:

@@ -430,9 +430,18 @@ if it is not installed, mutator says so and runs the full suite for
 every mutant. Coverage attribution (and therefore speed-up) depends on
 the backend (<code>coverage_backend</code>):</p>
 <ul>
-<li><p><strong><code>"record_tests"</code></strong> (default) uses
-covr’s <code>record_tests</code> in a single run and relies only on
-covr’s public output. Its limitation: covr credits a covered line to the
+<li><p><strong><code>"per_test"</code></strong> (default) instruments
+the package once and runs the suite a single time through a reporter
+that snapshots coverage per top-level test block
+(<code>test_that()</code> or <code>describe()</code>). It reaches into
+covr internals. For now, the mutant runs still run the whole test files
+that hold the selected blocks.</p></li>
+<li><p><strong><code>"per_file"</code></strong> works the same way, per
+test file.</p></li>
+<li>
+<p><strong><code>"record_tests"</code></strong> uses covr’s
+<code>record_tests</code> in a single run and relies only on covr’s
+public output. Its limitation: covr credits a covered line to the
 <em>deepest test-directory frame</em> on the call stack, so when a test
 reaches package code through a function defined in a
 <code>helper-*.R</code> / <code>setup-*.R</code> file (a common
@@ -440,19 +449,15 @@ pattern), covr attributes it to the helper, not the originating
 <code>test-*.R</code>. The true triggering test is then unknown, so
 mutator conservatively runs the <strong>full suite</strong> for that
 mutant. Packages that wrap their API in shared test helpers therefore
-see less speed-up.</p></li>
-<li>
-<p><strong><code>"per_file"</code></strong> instruments the package
-once and runs the suite a single time through a reporter that snapshots
-coverage per test file, giving <strong>exact file-level
-attribution</strong> with no helper fallback, at roughly the same cost
-as the single <code>record_tests</code> run (often faster overall, since
-more mutants get a narrowed test set). It reaches into covr internals,
-so it is opt-in:</p>
+see less speed-up.</p>
 <div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, coverage_guided <span class="op">=</span> <span class="cn">TRUE</span>, coverage_backend <span class="op">=</span> <span class="st">"per_file"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, coverage_guided <span class="op">=</span> <span class="cn">TRUE</span>, coverage_backend <span class="op">=</span> <span class="st">"record_tests"</span><span class="op">)</span></span></code></pre></div>
 </li>
 </ul>
+<p>The reporter-based backends give exact attribution with no helper
+fallback, at roughly the same cost as the single
+<code>record_tests</code> run (often faster overall, since more mutants
+get a narrowed test set).</p>
 <p>Either way the pay-off is largest when the suite is big, many lines
 are uncovered, and tests exercise the code directly.</p>
 </div>

@@ -165,10 +165,11 @@ automatically, with a warning, for installed-tests packages.</td>
 </tr>
 <tr class="odd">
 <td><code>coverage-backend</code></td>
-<td><code>record_tests</code></td>
-<td>How coverage is attributed to tests. <code>"per_file"</code> gives
-exact file-level attribution (no helper-file fallback), at the cost of
-relying on covr internals.</td>
+<td><code>per_test</code></td>
+<td>How coverage is attributed to tests: <code>"per_test"</code> (per
+top-level test block), <code>"per_file"</code> (per test file) or
+<code>"record_tests"</code> (covr’s own attribution, which falls back to
+the whole suite for code reached through helper files).</td>
 </tr>
 <tr class="even">
 <td><code>exclude-files</code></td>

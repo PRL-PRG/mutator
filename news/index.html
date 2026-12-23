@@ -40,7 +40,8 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="development version" id="mutator-development-version">mutator (development version)<a class="anchor" aria-label="anchor" href="#mutator-development-version"></a></h2>
-</div>
+<ul><li>New <code>coverage_backend = "per_test"</code>, now the default instead of <code>"record_tests"</code>: coverage is attributed to each top-level test block (<code>test_that()</code> or <code>describe()</code>) instead of each test file. Mutants still run the whole files that hold the selected blocks.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.4.0" id="mutator-040">mutator 0.4.0<a class="anchor" aria-label="anchor" href="#mutator-040"></a></h2>
 <ul><li>Fewer dependencies: covr is now suggested (without it, coverage-guided selection is skipped), httr is replaced by curl, future and furrr by the parallel package, and pbmcapply is no longer used.</li>
