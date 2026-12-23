@@ -230,6 +230,24 @@ test_that("build_mutant_test_plan routes mutants by coverage", {
   expect_match("alpha", plan$covered$test_filter)
 })
 
+test_that("build_mutant_test_plan runs the files of the selected test blocks", {
+  cov_map <- list(by_file = list(
+    "calc.R" = list(
+      list(first = 10L, last = 10L, tests = c("alpha@3", "alpha@9", "beta"), ambiguous = FALSE)
+    )
+  ))
+  mutants <- list(m = list(loc = list(file_path = "R/calc.R", start_line = 10L, end_line = 10L)))
+  plan <- build_mutant_test_plan(
+    mutants,
+    coverage_guided = TRUE,
+    coverage_map = cov_map,
+    pkg_dir = tempfile(),
+    harness_args = list(),
+    filter_from_tokens = coverage_filter_regex
+  )
+  expect_identical(plan$m$test_filter, coverage_filter_regex(c("alpha", "beta")))
+})
+
 test_that("build_mutant_test_plan is a no-op without coverage guidance", {
   mutants <- list(m = list(loc = list(file_path = "R/a.R", start_line = 1L, end_line = 1L)))
 

@@ -439,16 +439,16 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
 #'   every mutant. Pass `FALSE` to disable it (and silence that warning).
 #' @param coverage_backend How `coverage_guided` attributes coverage to tests
 #'   under the `testthat` strategy (ignored when `coverage_guided = FALSE` and for
-#'   the tinytest strategies, which have a single per-file driver). `"record_tests"`
-#'   (the default) uses covr's `record_tests` in a single run; it relies only on
-#'   covr's public output but, because covr credits a covered line to the deepest
-#'   test-directory frame, code reached through a `helper-*.R`/`setup-*.R` wrapper
-#'   is attributed to the helper rather than the originating `test-*.R` file, and
-#'   such mutants conservatively run the whole suite. `"per_file"` instruments the
-#'   package once and runs the suite a single time through a reporter that snapshots
-#'   coverage per test file, giving exact file-level attribution (no helper
-#'   fallback) at roughly the same cost; it depends on covr internals, so it is
-#'   opt-in.
+#'   the tinytest strategies, which have a single per-file driver). `"per_test"`
+#'   (the default) instruments the package once and runs the suite a single time
+#'   through a reporter that snapshots coverage per top-level test block
+#'   (`test_that()` or `describe()`). `"per_file"` does the same per test file.
+#'   Both depend on covr internals. `"record_tests"` uses covr's `record_tests` in
+#'   a single run and relies only on covr's public output but, because covr
+#'   credits a covered line to the deepest test-directory frame, code reached
+#'   through a `helper-*.R`/`setup-*.R` wrapper is attributed to the helper rather
+#'   than the originating `test-*.R` file, and such mutants conservatively run the
+#'   whole suite.
 #' @param target_margin Optional desired half-width of the confidence interval on
 #'   the mutation score, as a proportion (e.g. `0.05` for +/-5 percentage points).
 #'   When set, the number of mutants to sample is derived from it using worst-case
@@ -520,7 +520,7 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
                              "tinytest-installed", "installed"
                            ),
                            coverage_guided = TRUE,
-                           coverage_backend = c("record_tests", "per_file"),
+                           coverage_backend = c("per_test", "per_file", "record_tests"),
                            target_margin = NULL, confidence = 0.95,
                            max_show = 50L, operators = NULL,
                            changes = NULL, changes_scope = c("lines", "functions")) {

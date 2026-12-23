@@ -5,8 +5,8 @@ test_that("build_coverage_test_map dispatches to the selected backend", {
         build_coverage_map_record_tests = function(pkg_dir, cran = TRUE) {
             list(backend = "record_tests", pkg_dir = pkg_dir, cran = cran)
         },
-        build_coverage_map_per_file = function(pkg_dir, cran = TRUE) {
-            list(backend = "per_file", pkg_dir = pkg_dir, cran = cran)
+        build_coverage_map_reporter = function(pkg_dir, cran = TRUE, backend) {
+            list(backend = backend, pkg_dir = pkg_dir, cran = cran)
         },
         .package = "mutator"
     )
@@ -18,6 +18,10 @@ test_that("build_coverage_test_map dispatches to the selected backend", {
     expect_equal(
         build_coverage_test_map("/pkg", backend = "per_file", cran = FALSE),
         list(backend = "per_file", pkg_dir = "/pkg", cran = FALSE)
+    )
+    expect_equal(
+        build_coverage_test_map("/pkg", backend = "per_test", cran = FALSE),
+        list(backend = "per_test", pkg_dir = "/pkg", cran = FALSE)
     )
     expect_error(build_coverage_test_map("/pkg", backend = "bogus"), "Unknown coverage backend")
 })
@@ -94,8 +98,10 @@ test_that("build_coverage_map_record_tests applies and restores CRAN mode", {
     expect_identical(Sys.getenv("NOT_CRAN", unset = NA_character_), NA_character_)
 })
 
-test_that("build_coverage_map_per_file handles failures and aggregates captured traces", {
-    build_coverage_map_per_file <- resolve_mutator_fn("build_coverage_map_per_file")
+test_that("build_coverage_map_reporter handles failures and aggregates captured traces", {
+    build_coverage_map_per_file <- function(...) {
+        resolve_mutator_fn("build_coverage_map_reporter")(..., backend = "per_file")
+    }
 
     extract_out <- function(code) {
         save_line <- grep("saveRDS", code, value = TRUE)
@@ -279,4 +285,30 @@ test_that("tinytest per-file collector wires CRAN mode into NOT_CRAN and at_home
     home_code <- tinytest_perfile_collect_code("inst/tinytest", "/tmp/out.rds", cran = FALSE)
     expect_true(any(grepl('Sys.setenv(NOT_CRAN = "true")', home_code, fixed = TRUE)))
     expect_true(any(grepl("at_home <- TRUE", home_code, fixed = TRUE)))
+})
+
+test_that("per_test captures become block tokens", {
+    invert_perfile_capture <- resolve_mutator_fn("invert_perfile_capture")
+    res <- invert_perfile_capture(list(
+        "test-alpha.R" = list(list(file = "calc.R", first = 1L, last = 1L)),
+        "test-alpha.R@3" = list(list(file = "calc.R", first = 2L, last = 2L)),
+        "test_beta.r@12" = list(list(file = "calc.R", first = 2L, last = 2L))
+    ))
+    recs <- res$by_file$calc.R
+    expect_equal(recs[[1]]$tests, "alpha")
+    expect_equal(sort(recs[[2]]$tests), c("alpha@3", "beta@12"))
+
+    test_token_file <- resolve_mutator_fn("test_token_file")
+    expect_equal(test_token_file(c("alpha@3", "alpha", "a@b@12")), c("alpha", "alpha", "a@b"))
+})
+
+test_that("perfile_collect_code adds the block hooks only for per_test", {
+    perfile_collect_code <- resolve_mutator_fn("perfile_collect_code")
+    per_file <- perfile_collect_code("tests/testthat", "/tmp/out.rds", "true", "pkg")
+    per_test <- perfile_collect_code("tests/testthat", "/tmp/out.rds", "true", "pkg",
+        per_test = TRUE)
+    expect_silent(parse(text = per_file))
+    expect_silent(parse(text = per_test))
+    expect_false(any(grepl("start_test", per_file)))
+    expect_true(any(grepl("start_test", per_test)))
 })

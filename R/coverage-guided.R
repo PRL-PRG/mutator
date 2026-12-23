@@ -17,10 +17,11 @@ covr_no_exclusions <- list(
 # the same structure: list(by_file = <named by source basename> of trace records
 # `list(first, last, tests = <test tokens>, ambiguous = <logical>)`), consumed by
 # select_test_files(). Both run the suite once, doubling as the baseline check
-build_coverage_test_map <- function(pkg_dir, backend = "record_tests", cran = TRUE) {
+build_coverage_test_map <- function(pkg_dir, backend = "per_test", cran = TRUE) {
   switch(backend,
     record_tests = build_coverage_map_record_tests(pkg_dir, cran = cran),
-    per_file = build_coverage_map_per_file(pkg_dir, cran = cran),
+    per_file = ,
+    per_test = build_coverage_map_reporter(pkg_dir, cran = cran, backend = backend),
     stop(sprintf("Unknown coverage backend '%s'.", backend), call. = FALSE)
   )
 }
@@ -112,12 +113,12 @@ covr_perfile_counter_helpers <- function() {
   )
 }
 
-# Invert a per-test-file coverage capture (named by test file, each a list of
-# list(file, first, last) traces) into the by_file record structure consumed by
-# select_test_files(). Attribution is exact, so `ambiguous` is always FALSE; each
+# Invert a coverage capture (named by test file, or "<test file>@<line>" for the
+# per_test backend, each a list of list(file, first, last) traces) into the
+# by_file record structure consumed by select_test_files(). Attribution is exact, so `ambiguous` is always FALSE; each
 # (file, first, last) trace accumulates the set of test tokens whose run covered it.
 invert_perfile_capture <- function(captured) {
-  tok <- function(f) sub("\\.[rR]$", "", sub("^test[-_]?", "", f))
+  tok <- function(f) sub("^test[-_]?(.*)\\.[rR](@[0-9]+)?$", "\\1\\2", f)
   agg <- list()
   for (f in names(captured)) {
     token <- tok(f)
@@ -138,25 +139,57 @@ invert_perfile_capture <- function(captured) {
 }
 
 # R code (a character vector of commands) run inside covr's instrumented session
-# by the per_file backend. It runs the suite ONCE through a testthat reporter that,
-# per test file, zeroes covr's trace counters on start_file and snapshots the
-# non-zero ones on end_file so each covered line is attributed to exactly the
-# test file that was running, with no helper/setup files misattributed.
-# Failures are summed so the run also serves as the baseline check.
+# by the per_file and per_test backends. It runs the suite ONCE through a testthat
+# reporter that zeroes covr's trace counters when a test file (per_file) or a
+# top-level test block (per_test) starts and snapshots the non-zero ones when it
+# ends, so each covered line is attributed to exactly what was running, with no
+# helper/setup files misattributed. per_test keys a block by its test file and the
+# line of its top-level call ("test-foo.R@12"); top-level code outside the blocks
+# is keyed by the test file alone. Failures are summed so the run also serves as
+# the baseline check.
 perfile_collect_code <- function(testdir, out, not_cran, pkgname,
-                                 harness_args = list()) {
+                                 harness_args = list(), per_test = FALSE) {
   harness_args_expr <- paste(
     deparse(harness_args, width.cutoff = 500L),
     collapse = " "
   )
+  reporter_methods <- if (per_test) {
+    c(
+      "    cov_key = NA_character_, depth = 0L,",
+      "    start_file = function(filename, ...) { self$cov_cur <- as.character(filename); self$cov_key <- self$cov_cur; self$depth <- 0L; reset() },",
+      # The outermost call with a srcref in the test file is its top-level block.
+      "    start_test = function(context, test) {",
+      "      if (self$depth == 0L) {",
+      "        self$flush()",
+      "        for (cl in sys.calls()) {",
+      "          sr <- attr(cl, 'srcref')",
+      "          if (!is.null(sr) && identical(basename(attr(sr, 'srcfile')$filename), self$cov_cur)) {",
+      "            self$cov_key <- paste0(self$cov_cur, '@', sr[[1L]]); break",
+      "          }",
+      "        }",
+      "      }",
+      "      self$depth <- self$depth + 1L",
+      "    },",
+      "    end_test = function(context, test) {",
+      "      self$depth <- self$depth - 1L",
+      "      if (self$depth == 0L) { self$flush(); self$cov_key <- self$cov_cur }",
+      "    },",
+      "    end_file = function(...) self$flush(),",
+      "    flush = function() { key <- self$cov_key; self$cov_captured[[key]] <- c(self$cov_captured[[key]], snap()); reset() }))"
+    )
+  } else {
+    c(
+      "    start_file = function(filename, ...) { self$cov_cur <- as.character(filename); reset() },",
+      "    end_file = function(...) { self$cov_captured[[self$cov_cur]] <- snap() }))"
+    )
+  }
   c(
     sprintf("Sys.setenv(NOT_CRAN = %s)", deparse(not_cran)),
     "local({",
     covr_perfile_counter_helpers(),
     "  Rep <- R6::R6Class('MutatorPerFileCov', inherit = testthat::Reporter, public = list(",
     "    cov_cur = NA_character_, cov_captured = list(),",
-    "    start_file = function(filename, ...) { self$cov_cur <- as.character(filename); reset() },",
-    "    end_file = function(...) { self$cov_captured[[self$cov_cur]] <- snap() }))",
+    reporter_methods,
     "  rep <- Rep$new(); nfail <- NA_integer_",
     sprintf("  test_args <- %s", harness_args_expr),
     sprintf("  base_args <- list(%s, package = %s, reporter = rep, stop_on_failure = FALSE, load_package = 'installed')", deparse(testdir), deparse(pkgname)),
@@ -166,14 +199,14 @@ perfile_collect_code <- function(testdir, out, not_cran, pkgname,
   )
 }
 
-# per_file backend: instrument the package once, then run the suite a single time
-# under perfile_collect_code()'s reporter, which attributes coverage per test file
-# directly (no record_tests, no helper-attribution collapse, so no "ambiguous"
-# fallback). Cost is about one full instrumented run. Depends on covr internals
-# (.counters), so it is an opt-in backend.
-build_coverage_map_per_file <- function(pkg_dir, cran = TRUE) {
+# per_file and per_test backends: instrument the package once, then run the suite
+# a single time under perfile_collect_code()'s reporter, which attributes coverage
+# per test file or per test block directly (no record_tests, no helper-attribution
+# collapse, so no "ambiguous" fallback). Cost is about one full instrumented run.
+build_coverage_map_reporter <- function(pkg_dir, cran = TRUE, backend = "per_test") {
   if (!requireNamespace("R6", quietly = TRUE)) {
-    stop("Package 'R6' is required for the per_file coverage backend.", call. = FALSE)
+    stop(sprintf("Package 'R6' is required for the %s coverage backend.", backend),
+      call. = FALSE)
   }
   testdir <- file.path(pkg_dir, "tests", "testthat")
   harness_args <- extract_harness_test_args(
@@ -185,22 +218,23 @@ build_coverage_map_per_file <- function(pkg_dir, cran = TRUE) {
     testdir = testdir, out = out,
     not_cran = if (isTRUE(cran)) "false" else "true",
     pkgname = get_package_name(pkg_dir),
-    harness_args = harness_args
+    harness_args = harness_args,
+    per_test = identical(backend, "per_test")
   )
   old <- options(covr_no_exclusions)
   on.exit(options(old), add = TRUE)
   covr::package_coverage(pkg_dir, type = "none", code = code)
 
   if (!file.exists(out)) {
-    stop("per_file coverage run produced no result (the instrumented test run did not complete).",
+    stop(sprintf("%s coverage run produced no result (the instrumented test run did not complete).", backend),
       call. = FALSE)
   }
   res <- readRDS(out)
   if (!is.na(res$err)) {
-    stop(sprintf("per_file coverage run failed: %s", res$err), call. = FALSE)
+    stop(sprintf("%s coverage run failed: %s", backend, res$err), call. = FALSE)
   }
   if (isTRUE(res$nfail > 0)) {
-    stop(sprintf("baseline test suite failed (%d failing test(s)) during per_file coverage.", res$nfail),
+    stop(sprintf("baseline test suite failed (%d failing test(s)) during %s coverage.", res$nfail, backend),
       call. = FALSE)
   }
 
@@ -339,6 +373,11 @@ coverage_pattern_regex <- function(tokens) {
   escaped <- gsub("(\\W)", "\\\\\\1", tokens, perl = TRUE)
   paste0("^test[-_]?(", paste(escaped, collapse = "|"), ")\\.[rR]$")
 }
+
+# The file part of a selected test token: per_test tokens are "<file token>@<line>",
+# the top-level test block starting at that line; a bare file token selects the
+# whole file.
+test_token_file <- function(tokens) sub("@[0-9]+$", "", tokens)
 
 # Filter tokens of every test file under tests/testthat/ (used to intersect a
 # coverage selection with any `filter` the package's harness already passes).

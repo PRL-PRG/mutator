@@ -35,10 +35,10 @@ build_mutant_test_plan <- function(mutants, coverage_guided, coverage_map,
     } else if (identical(selected, "RUN_ALL")) {
       plan[[id]] <- list(action = "run", test_filter = NULL)
     } else {
-      tokens <- if (is.null(harness_tokens)) {
-        selected
-      } else {
-        intersect(selected, harness_tokens)
+      # Until test files can be reduced to the selected blocks, run whole files.
+      tokens <- unique(test_token_file(selected))
+      if (!is.null(harness_tokens)) {
+        tokens <- intersect(tokens, harness_tokens)
       }
       plan[[id]] <- if (length(tokens) > 0) {
         list(action = "run", test_filter = filter_from_tokens(tokens))

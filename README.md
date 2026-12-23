@@ -258,7 +258,7 @@ mutator depends on:
     (`coverage_guided = TRUE`); without it, every mutant runs the full suite
   - **callr** and **processx**: For running the mutants' install and test
     processes in parallel, with hard timeouts
-  - **R6**: For the `per_file` coverage backend reporter
+  - **R6**: For the reporter of the `per_test` and `per_file` coverage backends
   - **curl** and **jsonlite**: For OpenAI API integration
   - **cli**: For progress bars and user feedback
   - **pkgbuild**: For building package copies for mutation testing

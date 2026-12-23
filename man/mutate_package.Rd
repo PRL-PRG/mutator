@@ -20,7 +20,7 @@ mutate_package(
   exclude_files = NULL,
   strategy = c("auto", "testthat", "tinytest", "tinytest-installed", "installed"),
   coverage_guided = TRUE,
-  coverage_backend = c("record_tests", "per_file"),
+  coverage_backend = c("per_test", "per_file", "record_tests"),
   target_margin = NULL,
   confidence = 0.95,
   max_show = 50L,
@@ -134,16 +134,16 @@ every mutant. Pass \code{FALSE} to disable it (and silence that warning).}
 
 \item{coverage_backend}{How \code{coverage_guided} attributes coverage to tests
 under the \code{testthat} strategy (ignored when \code{coverage_guided = FALSE} and for
-the tinytest strategies, which have a single per-file driver). \code{"record_tests"}
-(the default) uses covr's \code{record_tests} in a single run; it relies only on
-covr's public output but, because covr credits a covered line to the deepest
-test-directory frame, code reached through a \verb{helper-*.R}/\verb{setup-*.R} wrapper
-is attributed to the helper rather than the originating \verb{test-*.R} file, and
-such mutants conservatively run the whole suite. \code{"per_file"} instruments the
-package once and runs the suite a single time through a reporter that snapshots
-coverage per test file, giving exact file-level attribution (no helper
-fallback) at roughly the same cost; it depends on covr internals, so it is
-opt-in.}
+the tinytest strategies, which have a single per-file driver). \code{"per_test"}
+(the default) instruments the package once and runs the suite a single time
+through a reporter that snapshots coverage per top-level test block
+(\code{test_that()} or \code{describe()}). \code{"per_file"} does the same per test file.
+Both depend on covr internals. \code{"record_tests"} uses covr's \code{record_tests} in
+a single run and relies only on covr's public output but, because covr
+credits a covered line to the deepest test-directory frame, code reached
+through a \verb{helper-*.R}/\verb{setup-*.R} wrapper is attributed to the helper rather
+than the originating \verb{test-*.R} file, and such mutants conservatively run the
+whole suite.}
 
 \item{target_margin}{Optional desired half-width of the confidence interval on
 the mutation score, as a proportion (e.g. \code{0.05} for +/-5 percentage points).

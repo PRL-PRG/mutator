@@ -59,7 +59,7 @@ test_that("coverage_guided yields the same verdicts as the full suite", {
   expect_length(nocov_ids, 0)
 
   # Both coverage backends must reach the same verdicts as the full suite.
-  for (backend in c("record_tests", "per_file")) {
+  for (backend in c("record_tests", "per_file", "per_test")) {
     on <- run(TRUE, backend)
     info <- paste("backend:", backend)
     expect_setequal(names(on), names(off))
@@ -129,4 +129,40 @@ test_that("coverage_guided does not corrupt the package's testthat snapshots", {
   # no `.new.md` candidates may have leaked in: each mutant gets its own `_snaps`.
   expect_identical(unname(tools::md5sum(snap_md)), before)
   expect_length(list.files(snaps_dir, pattern = "\\.new\\.md$"), 0L)
+})
+
+test_that("the per_test backend attributes coverage to top-level test blocks", {
+  skip_on_cran()
+  skip_if_not_installed("covr")
+
+  pkg_dir <- file.path(tempfile(), "blockpkg")
+  dir.create(file.path(pkg_dir, "R"), recursive = TRUE)
+  dir.create(file.path(pkg_dir, "tests", "testthat"), recursive = TRUE)
+  on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
+  writeLines(c(
+    "Package: blockpkg", "Version: 0.1.0", "Title: t",
+    "Description: t.", "Author: a", "License: MIT"
+  ), file.path(pkg_dir, "DESCRIPTION"))
+  writeLines("exportPattern(\"^[[:alpha:]]+\")", file.path(pkg_dir, "NAMESPACE"))
+  for (name in c("fix", "one", "two", "loop")) {
+    writeLines(sprintf("%s_fun <- function(x) x", name), file.path(pkg_dir, "R", paste0(name, ".R")))
+  }
+  writeLines(c(
+    "val <- fix_fun(1)",
+    "test_that(\"one\", {",
+    "  expect_equal(one_fun(1), 1)",
+    "})",
+    "describe(\"two\", {",
+    "  it(\"is the identity\", expect_equal(two_fun(2), 2))",
+    "})",
+    "for (k in 1:2) test_that(paste(\"loop\", k), expect_equal(loop_fun(k), k))"
+  ), file.path(pkg_dir, "tests", "testthat", "test-a.R"))
+
+  map <- build_coverage_test_map(pkg_dir, backend = "per_test", cran = FALSE)
+  tests_of <- function(file) unique(unlist(lapply(map$by_file[[file]], `[[`, "tests")))
+  expect_identical(tests_of("fix.R"), "a")
+  expect_identical(tests_of("one.R"), "a@2")
+  expect_identical(tests_of("two.R"), "a@5")
+  # A test_that() call inside a loop is attributed to the loop's top-level line.
+  expect_identical(tests_of("loop.R"), "a@8")
 })

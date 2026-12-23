@@ -17,7 +17,7 @@
 #   MUTATOR_TIMEOUT_SECONDS per-mutant timeout in seconds
 #   MUTATOR_ISOLATE         "true"/"false" deep-copy src/ & tests/ (default "true")
 #   MUTATOR_COVERAGE_GUIDED "true"/"false" run only covering tests (default "true")
-#   MUTATOR_COVERAGE_BACKEND "record_tests"/"per_file" coverage attribution backend
+#   MUTATOR_COVERAGE_BACKEND "per_test"/"per_file"/"record_tests" coverage attribution backend
 #   MUTATOR_EXCLUDE_FILES   comma/space separated glob patterns to skip
 #   MUTATOR_OPERATORS       comma/space separated operator ids or families
 #   MUTATOR_CHANGES         mutate only changed code: "pr" (a pull request's

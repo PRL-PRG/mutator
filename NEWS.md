@@ -1,5 +1,10 @@
 # mutator (development version)
 
+- New `coverage_backend = "per_test"`, now the default instead of
+  `"record_tests"`: coverage is attributed
+  to each top-level test block (`test_that()` or `describe()`) instead of each
+  test file. Mutants still run the whole files that hold the selected blocks.
+
 # mutator 0.4.0
 
 - Fewer dependencies: covr is now suggested (without it, coverage-guided
