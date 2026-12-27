@@ -1,9 +1,10 @@
 # mutator (development version)
 
 - New `coverage_backend = "per_test"`, now the default instead of
-  `"record_tests"`: coverage is attributed
-  to each top-level test block (`test_that()` or `describe()`) instead of each
-  test file. Mutants still run the whole files that hold the selected blocks.
+  `"record_tests"`: coverage is attributed to each top-level test block
+  (`test_that()` or `describe()`) instead of each test file, and each mutant
+  runs only the blocks that cover it. Use `"per_file"` if a package's test
+  blocks depend on each other.
 
 # mutator 0.4.0
 

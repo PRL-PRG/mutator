@@ -342,11 +342,16 @@ attribution (and therefore speed-up) depends on the backend
 
 - **`"per_test"`** (default) instruments the package once and runs the suite a
   single time through a reporter that snapshots coverage per top-level test
-  block (`test_that()` or `describe()`). It reaches into covr internals. For
-  now, the mutant runs still run the whole test files that hold the selected
-  blocks.
+  block (`test_that()` or `describe()`). It reaches into covr internals. Each
+  mutant then runs only the blocks that cover it: in the mutant's copy of the
+  test files, the other top-level `test_that()`, `describe()` and `it()` calls
+  are blanked, and the rest of the file (setup code, fixtures) is kept. This
+  assumes that a block does not depend on what earlier blocks did, such as an
+  object they created or an option they set. If a package's tests do, use
+  `"per_file"`.
 
-- **`"per_file"`** works the same way, per test file.
+- **`"per_file"`** works the same way, per test file, and runs whole test
+  files.
 
 - **`"record_tests"`** uses covr's `record_tests` in a single run and
   relies only on covr's public output. Its limitation: covr credits a covered line

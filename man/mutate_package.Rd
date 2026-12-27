@@ -137,7 +137,10 @@ under the \code{testthat} strategy (ignored when \code{coverage_guided = FALSE} 
 the tinytest strategies, which have a single per-file driver). \code{"per_test"}
 (the default) instruments the package once and runs the suite a single time
 through a reporter that snapshots coverage per top-level test block
-(\code{test_that()} or \code{describe()}). \code{"per_file"} does the same per test file.
+(\code{test_that()} or \code{describe()}), and each mutant runs only the blocks that
+cover it, keeping the rest of their test files. This assumes that a block
+does not depend on what earlier blocks did; if one does, use \code{"per_file"},
+which attributes coverage per test file and runs whole files.
 Both depend on covr internals. \code{"record_tests"} uses covr's \code{record_tests} in
 a single run and relies only on covr's public output but, because covr
 credits a covered line to the deepest test-directory frame, code reached

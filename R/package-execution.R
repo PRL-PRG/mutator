@@ -8,6 +8,8 @@ build_mutant_test_plan <- function(mutants, coverage_guided, coverage_map,
     return(plan)
   }
 
+  test_dir <- file.path(pkg_dir, "tests", "testthat")
+  parsed <- new.env(parent = emptyenv())
   harness_tokens <- NULL
   harness_filter <- harness_args$filter
   if (!is.null(harness_filter) && length(harness_filter) == 1L && nzchar(harness_filter)) {
@@ -35,13 +37,15 @@ build_mutant_test_plan <- function(mutants, coverage_guided, coverage_map,
     } else if (identical(selected, "RUN_ALL")) {
       plan[[id]] <- list(action = "run", test_filter = NULL)
     } else {
-      # Until test files can be reduced to the selected blocks, run whole files.
       tokens <- unique(test_token_file(selected))
       if (!is.null(harness_tokens)) {
         tokens <- intersect(tokens, harness_tokens)
       }
       plan[[id]] <- if (length(tokens) > 0) {
-        list(action = "run", test_filter = filter_from_tokens(tokens))
+        list(
+          action = "run", test_filter = filter_from_tokens(tokens),
+          test_blocks = select_test_blocks(selected, tokens, test_dir, parsed)
+        )
       } else {
         list(action = "run", test_filter = NULL)
       }
@@ -188,6 +192,9 @@ start_mutant_job <- function(id, pkg_dir_list, test_plan, test_context,
     return("SURVIVED")
   }
   test_filter <- if (is.null(plan)) NULL else plan$test_filter
+  if (length(plan$test_blocks) > 0L) {
+    write_reduced_test_files(pkg_dir_list[[id]], plan$test_blocks)
+  }
   tryCatch(
     start_package_tests(
       test_context,
@@ -243,6 +250,14 @@ execute_package_mutants <- function(mutants, test_plan, test_context,
     "Running the test suites of %d mutant%s...",
     length(mutant_ids), if (length(mutant_ids) == 1L) "" else "s"
   ))
+  n_reduced <- sum(vapply(test_plan, function(plan) {
+    identical(plan$action, "run") && length(plan$test_blocks) > 0L
+  }, logical(1)))
+  if (n_reduced > 0L) {
+    message(sprintf(
+      "  %d of them run only the test blocks that cover them.", n_reduced
+    ))
+  }
 
   results <- run_mutant_jobs(mutant_ids, start_one, workers)
   names(results) <- mutant_ids

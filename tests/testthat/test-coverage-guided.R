@@ -166,3 +166,48 @@ test_that("the per_test backend attributes coverage to top-level test blocks", {
   # A test_that() call inside a loop is attributed to the loop's top-level line.
   expect_identical(tests_of("loop.R"), "a@8")
 })
+
+test_that("per_test mutants run only their blocks and keep the full-suite verdicts", {
+  skip_on_cran()
+  skip_if_not_installed("pkgload")
+  skip_if_not_installed("covr")
+
+  pkg_dir <- file.path(tempfile(), "blockrun")
+  dir.create(file.path(pkg_dir, "R"), recursive = TRUE)
+  dir.create(file.path(pkg_dir, "tests", "testthat"), recursive = TRUE)
+  on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
+  writeLines(c(
+    "Package: blockrun", "Version: 0.1.0", "Title: t",
+    "Description: t.", "Author: a", "License: MIT"
+  ), file.path(pkg_dir, "DESCRIPTION"))
+  writeLines("exportPattern(\"^[[:alpha:]]+\")", file.path(pkg_dir, "NAMESPACE"))
+  writeLines("one_fun <- function(x) x + 1", file.path(pkg_dir, "R", "one.R"))
+  writeLines("two_fun <- function(x) x * 3", file.path(pkg_dir, "R", "two.R"))
+  writeLines("library(testthat)\nlibrary(blockrun)\ntest_check(\"blockrun\")",
+             file.path(pkg_dir, "tests", "testthat.R"))
+  writeLines(c(
+    "base <- 2",
+    "test_that(\"one\", { expect_equal(one_fun(base), 3) })",
+    "test_that(\"two\", { expect_equal(two_fun(base), 6) })"
+  ), file.path(pkg_dir, "tests", "testthat", "test-a.R"))
+
+  run <- function(cg) {
+    messages <- character()
+    result <- withCallingHandlers(
+      mutate_package(
+        pkg_dir, cores = 1, max_line_deletions = 0,
+        strategy = "testthat", coverage_guided = cg, coverage_backend = "per_test"
+      ),
+      message = function(m) {
+        messages <<- c(messages, conditionMessage(m))
+        invokeRestart("muffleMessage")
+      }
+    )
+    list(results = result$test_results, messages = messages)
+  }
+  off <- run(FALSE)
+  on <- run(TRUE)
+  expect_identical(on$results[names(off$results)], off$results)
+  expect_true(any(grepl("run only the test blocks that cover them", on$messages)))
+  expect_false(any(grepl("run only the test blocks", off$messages)))
+})
