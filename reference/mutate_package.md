@@ -69,8 +69,13 @@ mutate_package(
 - timeout_seconds:
 
   Optional timeout in seconds for each mutant run. If `NULL`, timeout is
-  derived from baseline runtime with a small minimum floor. Still works
-  with compiled native code.
+  derived from baseline runtime with a small minimum floor. With the
+  `per_test` backend, a mutant that runs only part of the suite gets a
+  shorter timeout: a floor covering the fixed cost of a run (twice the
+  time a run spends outside tests, at least 10 seconds) plus three times
+  its expected test time, from the test durations measured during
+  coverage. An explicit `timeout_seconds` applies to every mutant. Still
+  works with compiled native code.
 
 - config_dir:
 

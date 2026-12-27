@@ -10,6 +10,11 @@
 - Test case prioritization with `coverage_backend = "per_test"`: a
   mutant first runs its cheapest covering test blocks, and the others
   only if those pass. Mutants expected to take longest start first.
+- Per-mutant timeouts with `coverage_backend = "per_test"`: a mutant
+  that runs only part of the suite times out after a floor plus 3 times
+  its expected test time, instead of the timeout of the whole suite. The
+  floor is twice the fixed cost of a run (starting R, loading the
+  package, helpers), measured during timeout calibration.
 
 ## mutator 0.4.0
 

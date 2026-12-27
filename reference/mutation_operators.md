@@ -133,6 +133,6 @@ src <- tempfile(fileext = ".R")
 writeLines("f <- function(x) if (x > 0) x + 1 else NA", src)
 mutants <- mutate_file(src, out_dir = tempfile("mutations_"),
                        operators = c("default", "constants", "-na_type_swap"))
-#> Generated 16 AST-based mutants for file187c483702c1.R
-#> Skipped 1 duplicate mutant(s) for file187c483702c1.R (const_off_by_one: 1)
+#> Generated 16 AST-based mutants for file18804ee1ef2.R
+#> Skipped 1 duplicate mutant(s) for file18804ee1ef2.R (const_off_by_one: 1)
 ```
