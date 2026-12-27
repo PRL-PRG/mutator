@@ -216,7 +216,10 @@ under the <code>testthat</code> strategy (ignored when <code>coverage_guided = F
 the tinytest strategies, which have a single per-file driver). <code>"per_test"</code>
 (the default) instruments the package once and runs the suite a single time
 through a reporter that snapshots coverage per top-level test block
-(<code>test_that()</code> or <code>describe()</code>). <code>"per_file"</code> does the same per test file.
+(<code>test_that()</code> or <code>describe()</code>), and each mutant runs only the blocks that
+cover it, keeping the rest of their test files. This assumes that a block
+does not depend on what earlier blocks did; if one does, use <code>"per_file"</code>,
+which attributes coverage per test file and runs whole files.
 Both depend on covr internals. <code>"record_tests"</code> uses covr's <code>record_tests</code> in
 a single run and relies only on covr's public output but, because covr
 credits a covered line to the deepest test-directory frame, code reached
@@ -350,9 +353,9 @@ package through the slower installed-tests path for comparison).</p>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   <span style="color: #00BBBB; font-weight: bold;">R/add.R:1</span>   '+' -&gt; '-'</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>     &gt; <span style="color: #555555;">1</span> | <span style="color: #BB0000;">add &lt;- function(x, y) x + y</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Timing (seconds):</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   Baseline run:          1.5</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   Baseline run:          1.1</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Mutant generation:     0.0</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   Test execution:        1.0</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   Test execution:        0.6</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Equivalence detection: 0.0</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Mutation Testing Summary:</span>

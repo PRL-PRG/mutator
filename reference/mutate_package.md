@@ -185,8 +185,11 @@ mutate_package(
   the tinytest strategies, which have a single per-file driver).
   `"per_test"` (the default) instruments the package once and runs the
   suite a single time through a reporter that snapshots coverage per
-  top-level test block (`test_that()` or `describe()`). `"per_file"`
-  does the same per test file. Both depend on covr internals.
+  top-level test block (`test_that()` or `describe()`), and each mutant
+  runs only the blocks that cover it, keeping the rest of their test
+  files. This assumes that a block does not depend on what earlier
+  blocks did; if one does, use `"per_file"`, which attributes coverage
+  per test file and runs whole files. Both depend on covr internals.
   `"record_tests"` uses covr's `record_tests` in a single run and relies
   only on covr's public output but, because covr credits a covered line
   to the deepest test-directory frame, code reached through a
@@ -347,9 +350,9 @@ result <- mutate_package(pkg, cores = 1, max_mutants = 1, timeout_seconds = 10)
 #>   R/add.R:1   '+' -> '-'
 #>     > 1 | add <- function(x, y) x + y
 #> Timing (seconds):
-#>   Baseline run:          1.5
+#>   Baseline run:          1.1
 #>   Mutant generation:     0.0
-#>   Test execution:        1.0
+#>   Test execution:        0.6
 #>   Equivalence detection: 0.0
 #> 
 #> Mutation Testing Summary:

@@ -434,10 +434,15 @@ the backend (<code>coverage_backend</code>):</p>
 the package once and runs the suite a single time through a reporter
 that snapshots coverage per top-level test block
 (<code>test_that()</code> or <code>describe()</code>). It reaches into
-covr internals. For now, the mutant runs still run the whole test files
-that hold the selected blocks.</p></li>
+covr internals. Each mutant then runs only the blocks that cover it: in
+the mutant’s copy of the test files, the other top-level
+<code>test_that()</code>, <code>describe()</code> and <code>it()</code>
+calls are blanked, and the rest of the file (setup code, fixtures) is
+kept. This assumes that a block does not depend on what earlier blocks
+did, such as an object they created or an option they set. If a
+package’s tests do, use <code>"per_file"</code>.</p></li>
 <li><p><strong><code>"per_file"</code></strong> works the same way, per
-test file.</p></li>
+test file, and runs whole test files.</p></li>
 <li>
 <p><strong><code>"record_tests"</code></strong> uses covr’s
 <code>record_tests</code> in a single run and relies only on covr’s
