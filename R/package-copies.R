@@ -52,7 +52,8 @@ link_or_copy <- function(from, to, recursive = FALSE, link = NULL) {
 }
 
 # Materialise the tests tree using links, but deep-copy snapshot directories so
-# testthat cannot create or rewrite snapshots through a link to the source tree.
+# testthat cannot create or rewrite snapshots through a link to the source tree,
+# and copy the test files, which a mutant run may reduce to some of their blocks.
 mirror_tests_isolating_snapshots <- function(from, to) {
   dir.create(to, recursive = TRUE, showWarnings = FALSE)
   for (entry in list.files(from, all.files = TRUE, no.. = TRUE, full.names = TRUE)) {
@@ -64,6 +65,9 @@ mirror_tests_isolating_snapshots <- function(from, to) {
       } else {
         mirror_tests_isolating_snapshots(entry, target)
       }
+    } else if (identical(basename(from), "testthat") &&
+      grepl("^test.*\\.[rR]$", name)) {
+      file.copy(entry, target)
     } else {
       link_or_copy(entry, target)
     }

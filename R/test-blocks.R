@@ -90,8 +90,10 @@ test_file_names_by_token <- function(test_dir) {
 }
 
 # Replace the selected test files of a mutant's copy by their reduced version.
-# They are links to the source package's files: unlink first, never write
-# through them.
+# The copy's test files are copies, not links (mirror_tests_isolating_snapshots),
+# but the reduced file still replaces the file by a rename, which can never write
+# through a link to the source package. (unlink() cannot remove a file symlink on
+# Windows.)
 write_reduced_test_files <- function(pkg_path, test_blocks) {
   for (name in names(test_blocks)) {
     path <- file.path(pkg_path, "tests", "testthat", name)
@@ -99,8 +101,12 @@ write_reduced_test_files <- function(pkg_path, test_blocks) {
     if (!test_blocks_selectable(blocks, test_blocks[[name]])) {
       next
     }
-    unlink(path)
-    writeLines(reduce_test_file(blocks, test_blocks[[name]]), path, useBytes = TRUE)
+    reduced <- tempfile("reduced_", tmpdir = dirname(path), fileext = ".R")
+    writeLines(reduce_test_file(blocks, test_blocks[[name]]), reduced, useBytes = TRUE)
+    if (!file.rename(reduced, path)) {
+      unlink(reduced)
+      stop(sprintf("Could not write the reduced test file '%s'.", path), call. = FALSE)
+    }
   }
   invisible(NULL)
 }

@@ -1,6 +1,6 @@
 # Covers mirror_tests_isolating_snapshots(): each mutant's package copy symlinks
-# test files but gets its own deep copy of `_snaps`, so parallel mutant runs
-# cannot rewrite (and corrupt) the original snapshots. With isolate = TRUE the
+# helper files but gets its own copy of the test files and of `_snaps`, so
+# parallel mutant runs cannot rewrite (and corrupt) the original snapshots. With isolate = TRUE the
 # whole tests/ tree is deep-copied instead.
 
 test_that("a tests/ tree with _snaps is materialised for each mutant", {
@@ -52,4 +52,21 @@ test_that("a tests/ tree with _snaps is materialised for each mutant", {
   expect_true(all(unlist(result$test_results) %in% c("KILLED", "SURVIVED", "HANG")))
   # The original package's snapshot must be left untouched by the mutant runs.
   expect_identical(readLines(snap_file), snap_before)
+})
+
+test_that("mutant copies hold copies of the test files, not links", {
+  from <- tempfile("tests_")
+  dir.create(file.path(from, "testthat"), recursive = TRUE)
+  writeLines("test_that(\"a\", expect_true(TRUE))", file.path(from, "testthat", "test-a.R"))
+  writeLines("helper <- 1", file.path(from, "testthat", "helper-a.R"))
+  to <- tempfile("mirror_")
+  mirror_tests_isolating_snapshots(from, to)
+
+  test_file <- file.path(to, "testthat", "test-a.R")
+  expect_true(file.exists(test_file))
+  expect_identical(Sys.readlink(test_file), "")
+  writeLines("changed", test_file)
+  expect_identical(readLines(file.path(from, "testthat", "test-a.R")),
+                   "test_that(\"a\", expect_true(TRUE))")
+  expect_true(file.exists(file.path(to, "testthat", "helper-a.R")))
 })
