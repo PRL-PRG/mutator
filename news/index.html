@@ -41,6 +41,7 @@
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="development version" id="mutator-development-version">mutator (development version)<a class="anchor" aria-label="anchor" href="#mutator-development-version"></a></h2>
 <ul><li>New <code>coverage_backend = "per_test"</code>, now the default instead of <code>"record_tests"</code>: coverage is attributed to each top-level test block (<code>test_that()</code> or <code>describe()</code>) instead of each test file, and each mutant runs only the blocks that cover it. Use <code>"per_file"</code> if a package’s test blocks depend on each other.</li>
+<li>Test case prioritization with <code>coverage_backend = "per_test"</code>: a mutant first runs its cheapest covering test blocks, and the others only if those pass. Mutants expected to take longest start first.</li>
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.4.0" id="mutator-040">mutator 0.4.0<a class="anchor" aria-label="anchor" href="#mutator-040"></a></h2>

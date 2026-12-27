@@ -7,6 +7,9 @@
   (`test_that()` or `describe()`) instead of each test file, and each
   mutant runs only the blocks that cover it. Use `"per_file"` if a
   package’s test blocks depend on each other.
+- Test case prioritization with `coverage_backend = "per_test"`: a
+  mutant first runs its cheapest covering test blocks, and the others
+  only if those pass. Mutants expected to take longest start first.
 
 ## mutator 0.4.0
 

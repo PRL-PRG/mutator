@@ -430,7 +430,8 @@ if it is not installed, mutator says so and runs the full suite for
 every mutant. Coverage attribution (and therefore speed-up) depends on
 the backend (<code>coverage_backend</code>):</p>
 <ul>
-<li><p><strong><code>"per_test"</code></strong> (default) instruments
+<li>
+<p><strong><code>"per_test"</code></strong> (default) instruments
 the package once and runs the suite a single time through a reporter
 that snapshots coverage per top-level test block
 (<code>test_that()</code> or <code>describe()</code>). It reaches into
@@ -440,7 +441,16 @@ the mutant’s copy of the test files, the other top-level
 calls are blanked, and the rest of the file (setup code, fixtures) is
 kept. This assumes that a block does not depend on what earlier blocks
 did, such as an object they created or an option they set. If a
-package’s tests do, use <code>"per_file"</code>.</p></li>
+package’s tests do, use <code>"per_file"</code>.</p>
+<p>The coverage run also records how long each block takes, which drives
+a cost-aware <strong>test case prioritization</strong>: a mutant first
+runs its cheapest covering blocks, up to 20% of their total time, and
+runs the others only if those pass. A mutant killed by a cheap test thus
+stops early. The helpers, setup files and top-level code of the test
+files then run once per stage. Mutants are also scheduled longest first,
+so that a few long runs do not finish alone on an otherwise idle pool of
+workers.</p>
+</li>
 <li><p><strong><code>"per_file"</code></strong> works the same way, per
 test file, and runs whole test files.</p></li>
 <li>
