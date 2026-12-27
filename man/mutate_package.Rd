@@ -51,7 +51,12 @@ all mutants are tested.}
 
 \item{timeout_seconds}{Optional timeout in seconds for each mutant run.
 If \code{NULL}, timeout is derived from baseline runtime with a small minimum
-floor. Still works with compiled native code.}
+floor. With the \code{per_test} backend, a mutant that runs only part of the
+suite gets a shorter timeout: a floor covering the fixed cost of a run
+(twice the time a run spends outside tests, at least 10 seconds) plus three
+times its expected test time, from the test durations measured during
+coverage. An explicit \code{timeout_seconds} applies to every mutant. Still works
+with compiled native code.}
 
 \item{config_dir}{Directory searched for a \code{.openai_config} file when
 \code{detectEqMutants = TRUE} (see \code{\link[=get_openai_config]{get_openai_config()}}). Defaults to the

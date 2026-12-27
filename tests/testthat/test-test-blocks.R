@@ -148,7 +148,9 @@ test_that("build_mutant_test_plan splits the tests into stages with durations", 
     test_blocks = list("test-alpha.R" = 3L, "test_beta.R" = 1L)
   ))
   expect_equal(plan$m$cost, 10.1)
+  expect_equal(plan$m$share, 1)
   expect_identical(plan$all$cost, Inf)
+  expect_null(plan$all$share)
 })
 
 test_that("start_mutant_job reduces the files of both stages from the original", {
@@ -196,4 +198,58 @@ test_that("execute_package_mutants starts the most expensive mutants first", {
   res <- suppressMessages(execute_package_mutants(mutants, plan, list(), 5, 1))
   expect_identical(started, c("b", "d", "a", "c"))
   expect_identical(res$results, list(a = "result-a", b = "result-b", c = "result-c", d = "result-d"))
+})
+
+test_that("execute_package_mutants gives each mutant its own timeout", {
+  timeouts <- list()
+  testthat::local_mocked_bindings(
+    run_mutant_jobs = function(ids, start_one, workers) lapply(ids, start_one),
+    start_mutant_job = function(id, pkg_dir_list, test_plan, test_context, timeout_seconds) {
+      timeouts[[id]] <<- timeout_seconds
+      "SURVIVED"
+    }
+  )
+  mutants <- list(a = list(pkg = "a"), b = list(pkg = "b"), c = list(pkg = "c"))
+  plan <- list(
+    a = list(action = "run", cost = 1, share = 0.1),
+    b = list(action = "run", cost = Inf),
+    c = list(action = "run", cost = 9, share = 0.9)
+  )
+  scale <- list(contended = 100, floor = 15)
+  suppressMessages(execute_package_mutants(mutants, plan, list(), 150, 1, scale))
+  expect_equal(timeouts[c("a", "b", "c")], list(a = 45, b = 150, c = 150))
+
+  timeouts <- list()
+  suppressMessages(execute_package_mutants(mutants, plan, list(), 150, 1))
+  expect_equal(unlist(timeouts), c(b = 150, c = 150, a = 150))
+})
+
+test_that("a testthat run reports the time spent in tests", {
+  skip_on_cran()
+  skip_if_not_installed("pkgload")
+  pkg <- tempfile("timedpkg_")
+  dir.create(file.path(pkg, "R"), recursive = TRUE)
+  dir.create(file.path(pkg, "tests", "testthat"), recursive = TRUE)
+  writeLines(c("Package: timedpkg", "Version: 0.0.1", "Title: T", "Description: T.",
+    "License: MIT", "Encoding: UTF-8"), file.path(pkg, "DESCRIPTION"))
+  writeLines("f <- function() 1", file.path(pkg, "R", "f.R"))
+  writeLines(c(
+    "test_that('slow', { Sys.sleep(0.5); expect_equal(f(), 1) })",
+    "test_that('fast', expect_equal(f(), 1))"
+  ), file.path(pkg, "tests", "testthat", "test-f.R"))
+
+  result <- run_job_sync(start_testthat_tests(
+    pkg, timeout_seconds = 60, harness_args = list(), cran = FALSE,
+    fail_fast = FALSE, full_log = FALSE
+  ))
+  expect_true(result$passed)
+  expect_gte(result$test_seconds, 0.5)
+  expect_lt(result$test_seconds, result$elapsed)
+
+  staged <- run_job_sync(start_testthat_tests(
+    pkg, timeout_seconds = 60, harness_args = list(), cran = FALSE,
+    fail_fast = FALSE, full_log = FALSE,
+    next_stage = list(test_filter = NULL, files = list())
+  ))
+  expect_gte(staged$test_seconds, 1)
 })

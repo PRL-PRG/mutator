@@ -144,7 +144,9 @@ start_dev_tests_job <- function(pkg_path, timeout_seconds, full_log, body, args,
     } else {
       NULL
     }
-    job_result(result == 0, failure)
+    final <- job_result(result == 0, failure)
+    final$test_seconds <- attr(result, "test_seconds")
+    final
   }
   job
 }
@@ -209,6 +211,7 @@ start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
       }
       on.exit(unlink(snaps_backup, recursive = TRUE), add = TRUE)
       results <- run_tests(harness_args)
+      test_seconds <- 0
       if (!is.null(next_stage)) {
         if (dir.exists(snaps_backup)) {
           unlink(snaps, recursive = TRUE)
@@ -223,9 +226,14 @@ start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
             stop("Could not write the reduced test file ", path)
           }
         }
+        test_seconds <- sum(as.data.frame(results)$real)
         results <- run_tests(next_stage$harness_args)
       }
-      sum(results$failed)
+      # The time spent in tests, to tell it from the fixed cost of a run.
+      structure(
+        sum(results$failed),
+        test_seconds = test_seconds + sum(as.data.frame(results)$real)
+      )
       # nocov end
     },
     args = list(
@@ -427,11 +435,18 @@ create_calibration_package <- function(worker, root, pkg_dir, source_file,
   )
 }
 
+# Returns list(timeout, scale): `timeout` is the global mutant timeout; `scale`,
+# NULL with an explicit timeout, sizes per-mutant timeouts (see mutant_timeout()):
+# `contended` is the suite time under load and `floor` covers a run's fixed
+# cost (process start, load_all, helpers), measured in calibration as the time
+# outside tests.
 determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
                                      workers, mutants, pkg_dir, source_files,
                                      isolate, test_context, full_log,
-                                     multiplier = 1.5, floor_seconds = 5) {
+                                     multiplier = 1.5, floor_seconds = 5,
+                                     mutant_floor_seconds = 15) {
   contended_seconds <- baseline_seconds
+  fixed_seconds <- NA_real_
   if (is.null(explicit_timeout) && workers > 1 && length(mutants) > 0) {
     calibration_packages <- rep(list(pkg_dir), workers)
     if (isTRUE(isolate) && length(source_files) > 0) {
@@ -456,20 +471,21 @@ determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
       ),
       error = function(e) NULL
     )
-    elapsed <- vapply(
-      calibration,
-      function(result) {
-        if (is.list(result) && is.numeric(result$elapsed)) {
-          result$elapsed
-        } else {
-          NA_real_
-        }
-      },
-      numeric(1)
-    )
+    run_seconds <- function(field) {
+      vapply(calibration, function(result) {
+        value <- if (is.list(result)) result[[field]]
+        if (is.numeric(value) && length(value) == 1L) value else NA_real_
+      }, numeric(1))
+    }
+    elapsed <- run_seconds("elapsed")
+    outside_tests <- elapsed - run_seconds("test_seconds")
     elapsed <- elapsed[is.finite(elapsed)]
     if (length(elapsed) > 0) {
       contended_seconds <- max(elapsed, baseline_seconds)
+    }
+    outside_tests <- outside_tests[is.finite(outside_tests)]
+    if (length(outside_tests) > 0) {
+      fixed_seconds <- stats::median(outside_tests)
     }
   }
 
@@ -481,6 +497,15 @@ determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
   }
   if (!is.finite(timeout) || timeout <= 0) {
     stop("Could not derive a valid timeout from baseline execution.", call. = FALSE)
+  }
+  # Twice the fixed cost: a prioritized run sources the helpers twice.
+  mutant_floor <- if (is.finite(fixed_seconds)) {
+    max(10, 2 * fixed_seconds)
+  } else {
+    mutant_floor_seconds
+  }
+  scale <- if (is.null(explicit_timeout)) {
+    list(contended = contended_seconds, floor = mutant_floor)
   }
 
   if (full_log) {
@@ -498,8 +523,31 @@ determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
       ),
       baseline_seconds, contended_seconds, workers, timeout, source
     ))
+    if (!is.null(scale)) {
+      message(sprintf(
+        paste0(
+          "Mutants that run part of the suite: timeout %.2fs + %g x their ",
+          "expected time (fixed cost per run: %s)"
+        ),
+        mutant_floor, mutant_timeout_margin,
+        if (is.finite(fixed_seconds)) sprintf("%.2fs", fixed_seconds) else "not measured"
+      ))
+    }
   }
-  timeout
+  list(timeout = timeout, scale = scale)
+}
+
+# On mutator's own suite, a run took at most the fixed cost plus 1.3 times its
+# expected time.
+mutant_timeout_margin <- 3
+
+# `share` is the mutant's expected share of the suite's test time (see
+# build_mutant_test_plan()); without one, the mutant gets the global timeout.
+mutant_timeout <- function(timeout, scale, share) {
+  if (is.null(scale) || is.null(share) || !is.finite(share)) {
+    return(timeout)
+  }
+  min(timeout, scale$floor + mutant_timeout_margin * share * scale$contended)
 }
 
 # Two steps sharing one deadline: install the mutant into a throwaway library,

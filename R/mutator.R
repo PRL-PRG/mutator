@@ -365,7 +365,12 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
 #'   all mutants are tested.
 #' @param timeout_seconds Optional timeout in seconds for each mutant run.
 #'   If `NULL`, timeout is derived from baseline runtime with a small minimum
-#'   floor. Still works with compiled native code.
+#'   floor. With the `per_test` backend, a mutant that runs only part of the
+#'   suite gets a shorter timeout: a floor covering the fixed cost of a run
+#'   (twice the time a run spends outside tests, at least 10 seconds) plus three
+#'   times its expected test time, from the test durations measured during
+#'   coverage. An explicit `timeout_seconds` applies to every mutant. Still works
+#'   with compiled native code.
 #' @param config_dir Directory searched for a `.openai_config` file when
 #'   `detectEqMutants = TRUE` (see [get_openai_config()]). Defaults to the
 #'   current working directory.
@@ -681,7 +686,7 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
     equivalence_info
   )
 
-  effective_timeout_seconds <- determine_mutant_timeout(
+  timeouts <- determine_mutant_timeout(
     explicit_timeout = timeout_seconds,
     baseline_seconds = baseline_elapsed_seconds,
     workers = workers_to_use,
@@ -699,8 +704,9 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
     mutants = mutants,
     test_plan = mutant_test_plan,
     test_context = test_context,
-    timeout_seconds = effective_timeout_seconds,
-    workers = workers_to_use
+    timeout_seconds = timeouts$timeout,
+    workers = workers_to_use,
+    timeout_scale = timeouts$scale
   )
   test_run_seconds <- execution$elapsed
 

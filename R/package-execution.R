@@ -53,7 +53,11 @@ build_mutant_test_plan <- function(mutants, coverage_guided, coverage_map,
         })
         c(
           list(action = "run"), stages[[1L]],
-          list(next_stage = if (length(stages) > 1L) stages[[2L]], cost = prioritized$cost)
+          list(
+            next_stage = if (length(stages) > 1L) stages[[2L]],
+            cost = prioritized$cost,
+            share = prioritized$cost / sum(durations)
+          )
         )
       } else {
         list(action = "run", test_filter = NULL, cost = all_cost)
@@ -248,7 +252,8 @@ run_mutant_jobs <- function(ids, start_one, workers) {
 }
 
 execute_package_mutants <- function(mutants, test_plan, test_context,
-                                    timeout_seconds, workers) {
+                                    timeout_seconds, workers,
+                                    timeout_scale = NULL) {
   started <- Sys.time()
   mutant_ids <- names(mutants)
   if (length(mutants) == 0) {
@@ -259,7 +264,8 @@ execute_package_mutants <- function(mutants, test_plan, test_context,
   names(pkg_dir_list) <- mutant_ids
   start_one <- function(id) {
     start_mutant_job(
-      id, pkg_dir_list, test_plan, test_context, timeout_seconds
+      id, pkg_dir_list, test_plan, test_context,
+      mutant_timeout(timeout_seconds, timeout_scale, test_plan[[id]]$share)
     )
   }
 

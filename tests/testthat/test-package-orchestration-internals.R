@@ -105,7 +105,7 @@ test_that("an explicit mutant timeout bypasses calibration", {
     full_log = FALSE
   )
 
-  expect_identical(timeout, 12.5)
+  expect_identical(timeout, list(timeout = 12.5, scale = NULL))
 })
 
 test_that("a derived mutant timeout respects the floor", {
@@ -124,7 +124,42 @@ test_that("a derived mutant timeout respects the floor", {
     floor_seconds = 5
   )
 
-  expect_equal(timeout, 5)
+  expect_equal(timeout$timeout, 5)
+  # Without calibration, mutants get the default floor.
+  expect_equal(timeout$scale, list(contended = 0.01, floor = 15))
+})
+
+test_that("calibration measures the fixed cost of a run for the mutant floor", {
+  calibrate <- function(runs) {
+    testthat::local_mocked_bindings(run_jobs = function(...) runs, .env = parent.frame())
+    determine_mutant_timeout(
+      explicit_timeout = NULL, baseline_seconds = 10, workers = length(runs),
+      mutants = list(m = list()), pkg_dir = tempdir(), source_files = character(),
+      isolate = FALSE, test_context = list(strategy = "testthat"), full_log = FALSE
+    )
+  }
+  timeouts <- calibrate(list(
+    list(elapsed = 20, test_seconds = 14),
+    list(elapsed = 22, test_seconds = 14),
+    list(elapsed = 21, test_seconds = 14)
+  ))
+  expect_equal(timeouts$timeout, 33)
+  expect_equal(timeouts$scale, list(contended = 22, floor = 14))
+
+  # A fast setup still gets 10 seconds; no test time means the default floor.
+  fast <- list(elapsed = 20, test_seconds = 19)
+  expect_equal(calibrate(list(fast, fast))$scale$floor, 10)
+  expect_equal(calibrate(list(list(elapsed = 20), list(elapsed = 21)))$scale$floor, 15)
+})
+
+test_that("mutant_timeout scales with the expected share of the suite", {
+  scale <- list(contended = 100, floor = 15)
+  expect_equal(mutant_timeout(150, scale, 0.1), 45)
+  expect_equal(mutant_timeout(150, scale, 0.9), 150)
+  expect_equal(mutant_timeout(150, scale, Inf), 150)
+  expect_equal(mutant_timeout(150, scale, NA_real_), 150)
+  expect_equal(mutant_timeout(150, scale, NULL), 150)
+  expect_equal(mutant_timeout(150, NULL, 0.1), 150)
 })
 
 test_that("package equivalence analysis batches and aggregates per-file outcomes", {
