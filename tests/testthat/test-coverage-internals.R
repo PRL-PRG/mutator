@@ -105,7 +105,7 @@ test_that("build_coverage_map_reporter handles failures and aggregates captured 
 
     extract_out <- function(code) {
         save_line <- grep("saveRDS", code, value = TRUE)
-        sub('.*saveRDS\\(list\\(captured = rep\\$cov_captured, nfail = nfail, err = err\\), "([^"]+)".*', "\\1", save_line)
+        sub('.*saveRDS\\(list\\(captured = rep\\$cov_captured, times = rep\\$cov_time, nfail = nfail, err = err\\), "([^"]+)".*', "\\1", save_line)
     }
 
     calls <- 0L

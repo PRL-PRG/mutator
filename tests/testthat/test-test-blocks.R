@@ -55,26 +55,30 @@ test_that("reduce_test_file blanks the other test calls and keeps line numbers",
 test_that("select_test_blocks reduces only files selected by block", {
   test_dir <- write_block_test_dir()
   parsed <- new.env()
+  names_by_token <- test_file_names_by_token(test_dir)
+  select <- function(tokens, file_tokens) {
+    select_test_blocks(tokens, file_tokens, test_dir, names_by_token, parsed)
+  }
   expect_identical(
-    select_test_blocks(c("alpha@6", "alpha@3", "beta@1"), c("alpha", "beta"), test_dir, parsed),
+    select(c("alpha@6", "alpha@3", "beta@1"), c("alpha", "beta")),
     list("test-alpha.R" = c(3L, 6L), "test_beta.R" = 1L)
   )
   # Code outside the blocks covers the mutant: the whole file runs.
-  expect_identical(select_test_blocks(c("alpha@3", "alpha"), "alpha", test_dir, parsed), list())
-  expect_identical(select_test_blocks("alpha@11", "alpha", test_dir, parsed), list())
-  expect_identical(select_test_blocks("broken@1", "broken", test_dir, parsed), list())
-  expect_identical(select_test_blocks("missing@1", "missing", test_dir, parsed), list())
+  expect_identical(select(c("alpha@3", "alpha"), "alpha"), list())
+  expect_identical(select("alpha@11", "alpha"), list())
+  expect_identical(select("broken@1", "broken"), list())
+  expect_identical(select("missing@1", "missing"), list())
   expect_setequal(ls(parsed), c("test-alpha.R", "test_beta.R", "test-broken.R"))
 })
 
-test_that("write_reduced_test_files replaces links without touching the source", {
+test_that("write_test_files replaces links without touching the source", {
   test_dir <- write_block_test_dir()
   pkg_copy <- tempfile("copy_")
   dir.create(file.path(pkg_copy, "tests", "testthat"), recursive = TRUE)
   copy_file <- file.path(pkg_copy, "tests", "testthat", "test-alpha.R")
   link_or_copy(file.path(test_dir, "test-alpha.R"), copy_file)
 
-  write_reduced_test_files(pkg_copy, list("test-alpha.R" = 3L))
+  write_test_files(pkg_copy, reduced_test_lines(pkg_copy, list("test-alpha.R" = 3L)))
 
   expect_identical(readLines(file.path(test_dir, "test-alpha.R")), block_file_lines)
   expect_identical(Sys.readlink(copy_file), "")
@@ -94,4 +98,102 @@ test_that("build_mutant_test_plan records the blocks to run", {
   plan <- build_mutant_test_plan(mutants, TRUE, cov_map, pkg_dir, list())
   expect_identical(plan$m$test_filter, coverage_filter_regex(c("alpha", "beta")))
   expect_identical(plan$m$test_blocks, list("test-alpha.R" = 3L))
+})
+
+test_that("prioritize_tests runs the cheapest tests first", {
+  names_by_token <- list(alpha = "test-alpha.R", beta = "test_beta.R")
+  blocks <- list("test-alpha.R" = c(3L, 6L))
+
+  single <- prioritize_tests(c("alpha", "beta"), blocks, names_by_token, NULL)
+  expect_identical(single$stages, list(list(tokens = c("alpha", "beta"), test_blocks = blocks)))
+  expect_identical(single$cost, NA_real_)
+
+  durations <- c("alpha@3" = 0.1, "alpha@6" = 5, alpha = 0.2, "beta@1" = 0.3, beta = 0.05)
+  res <- prioritize_tests(c("alpha", "beta"), blocks, names_by_token, durations)
+  expect_identical(res$stages[[1]], list(tokens = c("alpha", "beta"), test_blocks = list("test-alpha.R" = 3L)))
+  expect_identical(res$stages[[2]], list(tokens = "alpha", test_blocks = list("test-alpha.R" = 6L)))
+  expect_equal(res$cost, 5.45)
+
+  # No test fits in the first stage's share: a single stage.
+  even <- prioritize_tests("alpha", blocks, names_by_token, c("alpha@3" = 1, "alpha@6" = 1))
+  expect_length(even$stages, 1L)
+
+  # Tests without a recorded duration run in the second stage.
+  unknown <- prioritize_tests(c("alpha", "beta"), blocks, names_by_token, c("alpha@3" = 0.1))
+  expect_identical(unknown$stages[[1]], list(tokens = "beta", test_blocks = list()))
+  expect_identical(unknown$stages[[2]], list(tokens = "alpha", test_blocks = list("test-alpha.R" = c(3L, 6L))))
+  expect_identical(unknown$cost, Inf)
+})
+
+test_that("build_mutant_test_plan splits the tests into stages with durations", {
+  pkg_dir <- tempfile("blockplan_")
+  dir.create(file.path(pkg_dir, "tests"), recursive = TRUE)
+  file.rename(write_block_test_dir(), file.path(pkg_dir, "tests", "testthat"))
+  cov_map <- list(
+    by_file = list("calc.R" = list(
+      list(first = 1L, last = 1L, tests = c("alpha@3", "alpha@6", "beta@1"), ambiguous = FALSE),
+      list(first = 5L, last = 5L, tests = "alpha", ambiguous = TRUE)
+    )),
+    durations = c("alpha@3" = 4, "alpha@6" = 0.1, "beta@1" = 6)
+  )
+  mutants <- list(
+    m = list(loc = list(file_path = "R/calc.R", start_line = 1L, end_line = 1L)),
+    all = list(loc = list(file_path = "R/calc.R", start_line = 5L, end_line = 5L))
+  )
+  plan <- build_mutant_test_plan(mutants, TRUE, cov_map, pkg_dir, list())
+  expect_identical(plan$m$test_filter, coverage_filter_regex("alpha"))
+  expect_identical(plan$m$test_blocks, list("test-alpha.R" = 6L))
+  expect_identical(plan$m$next_stage, list(
+    test_filter = coverage_filter_regex(c("alpha", "beta")),
+    test_blocks = list("test-alpha.R" = 3L, "test_beta.R" = 1L)
+  ))
+  expect_equal(plan$m$cost, 10.1)
+  expect_identical(plan$all$cost, Inf)
+})
+
+test_that("start_mutant_job reduces the files of both stages from the original", {
+  test_dir <- write_block_test_dir()
+  pkg_copy <- tempfile("copy_")
+  dir.create(file.path(pkg_copy, "tests"), recursive = TRUE)
+  file.rename(test_dir, file.path(pkg_copy, "tests", "testthat"))
+  seen <- NULL
+  testthat::local_mocked_bindings(
+    start_package_tests = function(context, pkg_path, timeout_seconds, test_filter, next_stage) {
+      seen <<- list(test_filter = test_filter, next_stage = next_stage)
+      job_result(TRUE)
+    }
+  )
+  plan <- list(m = list(
+    action = "run", test_filter = "first", test_blocks = list("test-alpha.R" = 3L),
+    next_stage = list(test_filter = "second", test_blocks = list("test-alpha.R" = 6L))
+  ))
+  start_mutant_job("m", list(m = pkg_copy), plan, list(), 5)
+
+  stage_one <- block_file_lines
+  stage_one[c(6L, 7:9)] <- ""
+  stage_two <- block_file_lines
+  stage_two[c(3:5, 7:9)] <- ""
+  expect_identical(readLines(file.path(pkg_copy, "tests", "testthat", "test-alpha.R")), stage_one)
+  expect_identical(seen$test_filter, "first")
+  expect_identical(seen$next_stage, list(test_filter = "second", files = list("test-alpha.R" = stage_two)))
+})
+
+test_that("execute_package_mutants starts the most expensive mutants first", {
+  started <- NULL
+  testthat::local_mocked_bindings(
+    run_mutant_jobs = function(ids, start_one, workers) {
+      started <<- ids
+      as.list(paste0("result-", ids))
+    }
+  )
+  mutants <- list(a = list(pkg = "a"), b = list(pkg = "b"), c = list(pkg = "c"), d = list(pkg = "d"))
+  plan <- list(
+    a = list(action = "run", cost = 1),
+    b = list(action = "run", cost = Inf),
+    c = list(action = "survived"),
+    d = list(action = "run", cost = 3)
+  )
+  res <- suppressMessages(execute_package_mutants(mutants, plan, list(), 5, 1))
+  expect_identical(started, c("b", "d", "a", "c"))
+  expect_identical(res$results, list(a = "result-a", b = "result-b", c = "result-c", d = "result-d"))
 })

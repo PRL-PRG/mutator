@@ -113,15 +113,17 @@ covr_perfile_counter_helpers <- function() {
   )
 }
 
+# The test token of a capture key: "test-foo.R" -> "foo", "test-foo.R@12" -> "foo@12".
+capture_token <- function(key) sub("^test[-_]?(.*)\\.[rR](@[0-9]+)?$", "\\1\\2", key)
+
 # Invert a coverage capture (named by test file, or "<test file>@<line>" for the
 # per_test backend, each a list of list(file, first, last) traces) into the
 # by_file record structure consumed by select_test_files(). Attribution is exact, so `ambiguous` is always FALSE; each
 # (file, first, last) trace accumulates the set of test tokens whose run covered it.
 invert_perfile_capture <- function(captured) {
-  tok <- function(f) sub("^test[-_]?(.*)\\.[rR](@[0-9]+)?$", "\\1\\2", f)
   agg <- list()
   for (f in names(captured)) {
-    token <- tok(f)
+    token <- capture_token(f)
     for (h in captured[[f]]) {
       key <- paste(h$file, h$first, h$last, sep = "\r")
       if (is.null(agg[[key]])) {
@@ -145,8 +147,9 @@ invert_perfile_capture <- function(captured) {
 # ends, so each covered line is attributed to exactly what was running, with no
 # helper/setup files misattributed. per_test keys a block by its test file and the
 # line of its top-level call ("test-foo.R@12"); top-level code outside the blocks
-# is keyed by the test file alone. Failures are summed so the run also serves as
-# the baseline check.
+# is keyed by the test file alone. per_test also records the time spent under each
+# key, for test prioritization. Failures are summed so the run also serves as the
+# baseline check.
 perfile_collect_code <- function(testdir, out, not_cran, pkgname,
                                  harness_args = list(), per_test = FALSE) {
   harness_args_expr <- paste(
@@ -155,8 +158,8 @@ perfile_collect_code <- function(testdir, out, not_cran, pkgname,
   )
   reporter_methods <- if (per_test) {
     c(
-      "    cov_key = NA_character_, depth = 0L,",
-      "    start_file = function(filename, ...) { self$cov_cur <- as.character(filename); self$cov_key <- self$cov_cur; self$depth <- 0L; reset() },",
+      "    cov_key = NA_character_, depth = 0L, cov_time = list(), since = NULL,",
+      "    start_file = function(filename, ...) { self$cov_cur <- as.character(filename); self$cov_key <- self$cov_cur; self$depth <- 0L; self$since <- Sys.time(); reset() },",
       # The outermost call with a srcref in the test file is its top-level block.
       "    start_test = function(context, test) {",
       "      if (self$depth == 0L) {",
@@ -175,7 +178,12 @@ perfile_collect_code <- function(testdir, out, not_cran, pkgname,
       "      if (self$depth == 0L) { self$flush(); self$cov_key <- self$cov_cur }",
       "    },",
       "    end_file = function(...) self$flush(),",
-      "    flush = function() { key <- self$cov_key; self$cov_captured[[key]] <- c(self$cov_captured[[key]], snap()); reset() }))"
+      "    flush = function() {",
+      "      key <- self$cov_key; now <- Sys.time()",
+      "      self$cov_captured[[key]] <- c(self$cov_captured[[key]], snap()); reset()",
+      "      self$cov_time[[key]] <- sum(self$cov_time[[key]], as.numeric(now - self$since, units = 'secs'))",
+      "      self$since <- now",
+      "    }))"
     )
   } else {
     c(
@@ -194,7 +202,7 @@ perfile_collect_code <- function(testdir, out, not_cran, pkgname,
     sprintf("  test_args <- %s", harness_args_expr),
     sprintf("  base_args <- list(%s, package = %s, reporter = rep, stop_on_failure = FALSE, load_package = 'installed')", deparse(testdir), deparse(pkgname)),
     "  err <- tryCatch({ res <- do.call(testthat::test_dir, c(base_args, test_args)); df <- as.data.frame(res); nfail <- sum(df$failed) + sum(df$error, na.rm = TRUE); NA_character_ }, error = function(e) conditionMessage(e))",
-    sprintf("  saveRDS(list(captured = rep$cov_captured, nfail = nfail, err = err), %s)", deparse(out)),
+    sprintf("  saveRDS(list(captured = rep$cov_captured, times = rep$cov_time, nfail = nfail, err = err), %s)", deparse(out)),
     "})"
   )
 }
@@ -238,7 +246,12 @@ build_coverage_map_reporter <- function(pkg_dir, cran = TRUE, backend = "per_tes
       call. = FALSE)
   }
 
-  invert_perfile_capture(res$captured)
+  map <- invert_perfile_capture(res$captured)
+  if (length(res$times) > 0L) {
+    map$durations <- vapply(res$times, function(t) t, numeric(1))
+    names(map$durations) <- capture_token(names(res$times))
+  }
+  map
 }
 
 # R code run inside covr's instrumented session to attribute coverage per tinytest

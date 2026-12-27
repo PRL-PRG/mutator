@@ -350,6 +350,14 @@ attribution (and therefore speed-up) depends on the backend
   object they created or an option they set. If a package's tests do, use
   `"per_file"`.
 
+  The coverage run also records how long each block takes, which drives a
+  cost-aware **test case prioritization**: a mutant first runs its cheapest
+  covering blocks, up to 20% of their total time, and runs the others only if
+  those pass. A mutant killed by a cheap test thus stops early. The helpers,
+  setup files and top-level code of the test files then run once per stage.
+  Mutants are also scheduled longest first, so that a few long runs do not
+  finish alone on an otherwise idle pool of workers.
+
 - **`"per_file"`** works the same way, per test file, and runs whole test
   files.
 

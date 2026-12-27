@@ -138,9 +138,13 @@ the tinytest strategies, which have a single per-file driver). \code{"per_test"}
 (the default) instruments the package once and runs the suite a single time
 through a reporter that snapshots coverage per top-level test block
 (\code{test_that()} or \code{describe()}), and each mutant runs only the blocks that
-cover it, keeping the rest of their test files. This assumes that a block
-does not depend on what earlier blocks did; if one does, use \code{"per_file"},
-which attributes coverage per test file and runs whole files.
+cover it, keeping the rest of their test files. It also records how long
+each block takes, for test case prioritization: a mutant first runs its
+cheapest covering blocks (up to 20\% of their total time), and the others only
+if those pass; the mutants expected to take longest start first. This
+assumes that a block does not depend on what earlier blocks did, and that a
+test file can run more than once; if not, use \code{"per_file"}, which attributes
+coverage per test file and runs whole files.
 Both depend on covr internals. \code{"record_tests"} uses covr's \code{record_tests} in
 a single run and relies only on covr's public output but, because covr
 credits a covered line to the deepest test-directory frame, code reached

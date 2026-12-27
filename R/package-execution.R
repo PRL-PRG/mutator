@@ -9,7 +9,11 @@ build_mutant_test_plan <- function(mutants, coverage_guided, coverage_map,
   }
 
   test_dir <- file.path(pkg_dir, "tests", "testthat")
+  names_by_token <- test_file_names_by_token(test_dir)
   parsed <- new.env(parent = emptyenv())
+  durations <- coverage_map$durations
+  # The expected cost of running the whole suite, for scheduling.
+  all_cost <- if (is.null(durations)) NA_real_ else Inf
   harness_tokens <- NULL
   harness_filter <- harness_args$filter
   if (!is.null(harness_filter) && length(harness_filter) == 1L && nzchar(harness_filter)) {
@@ -35,19 +39,24 @@ build_mutant_test_plan <- function(mutants, coverage_guided, coverage_map,
     if (identical(selected, "UNCOVERED")) {
       plan[[id]] <- list(action = "survived")
     } else if (identical(selected, "RUN_ALL")) {
-      plan[[id]] <- list(action = "run", test_filter = NULL)
+      plan[[id]] <- list(action = "run", test_filter = NULL, cost = all_cost)
     } else {
       tokens <- unique(test_token_file(selected))
       if (!is.null(harness_tokens)) {
         tokens <- intersect(tokens, harness_tokens)
       }
       plan[[id]] <- if (length(tokens) > 0) {
-        list(
-          action = "run", test_filter = filter_from_tokens(tokens),
-          test_blocks = select_test_blocks(selected, tokens, test_dir, parsed)
+        test_blocks <- select_test_blocks(selected, tokens, test_dir, names_by_token, parsed)
+        prioritized <- prioritize_tests(tokens, test_blocks, names_by_token, durations)
+        stages <- lapply(prioritized$stages, function(stage) {
+          list(test_filter = filter_from_tokens(stage$tokens), test_blocks = stage$test_blocks)
+        })
+        c(
+          list(action = "run"), stages[[1L]],
+          list(next_stage = if (length(stages) > 1L) stages[[2L]], cost = prioritized$cost)
         )
       } else {
-        list(action = "run", test_filter = NULL)
+        list(action = "run", test_filter = NULL, cost = all_cost)
       }
     }
   }
@@ -191,16 +200,24 @@ start_mutant_job <- function(id, pkg_dir_list, test_plan, test_context,
   if (!is.null(plan) && identical(plan$action, "survived")) {
     return("SURVIVED")
   }
+  pkg_path <- pkg_dir_list[[id]]
   test_filter <- if (is.null(plan)) NULL else plan$test_filter
-  if (length(plan$test_blocks) > 0L) {
-    write_reduced_test_files(pkg_dir_list[[id]], plan$test_blocks)
+  next_stage <- plan$next_stage
+  if (!is.null(next_stage)) {
+    # Reduced before the first stage rewrites the same files.
+    next_stage <- list(
+      test_filter = next_stage$test_filter,
+      files = reduced_test_lines(pkg_path, next_stage$test_blocks)
+    )
   }
+  write_test_files(pkg_path, reduced_test_lines(pkg_path, plan$test_blocks))
   tryCatch(
     start_package_tests(
       test_context,
-      pkg_dir_list[[id]],
+      pkg_path,
       timeout_seconds = timeout_seconds,
-      test_filter = test_filter
+      test_filter = test_filter,
+      next_stage = next_stage
     ),
     error = function(e) {
       message <- tolower(conditionMessage(e))
@@ -250,17 +267,32 @@ execute_package_mutants <- function(mutants, test_plan, test_context,
     "Running the test suites of %d mutant%s...",
     length(mutant_ids), if (length(mutant_ids) == 1L) "" else "s"
   ))
-  n_reduced <- sum(vapply(test_plan, function(plan) {
-    identical(plan$action, "run") && length(plan$test_blocks) > 0L
+  runs <- Filter(function(plan) identical(plan$action, "run"), test_plan)
+  n_reduced <- sum(vapply(runs, function(plan) {
+    length(plan$test_blocks) + length(plan$next_stage$test_blocks) > 0L
   }, logical(1)))
   if (n_reduced > 0L) {
     message(sprintf(
       "  %d of them run only the test blocks that cover them.", n_reduced
     ))
   }
+  n_staged <- sum(vapply(runs, function(plan) !is.null(plan$next_stage), logical(1)))
+  if (n_staged > 0L) {
+    message(sprintf(
+      "  %d of them run their cheapest covering tests first.", n_staged
+    ))
+  }
 
-  results <- run_mutant_jobs(mutant_ids, start_one, workers)
-  names(results) <- mutant_ids
+  # Longest processing time first: the mutants expected to take longest start
+  # first, so that they do not finish last on an otherwise idle pool.
+  cost <- vapply(mutant_ids, function(id) {
+    cost <- test_plan[[id]]$cost
+    if (is.null(cost) || is.na(cost)) 0 else cost
+  }, numeric(1))
+  run_order <- mutant_ids[order(cost, decreasing = TRUE)]
+  results <- run_mutant_jobs(run_order, start_one, workers)
+  names(results) <- run_order
+  results <- results[mutant_ids]
 
   list(
     results = results,

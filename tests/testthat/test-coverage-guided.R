@@ -165,6 +165,8 @@ test_that("the per_test backend attributes coverage to top-level test blocks", {
   expect_identical(tests_of("two.R"), "a@5")
   # A test_that() call inside a loop is attributed to the loop's top-level line.
   expect_identical(tests_of("loop.R"), "a@8")
+  expect_setequal(names(map$durations), c("a", "a@2", "a@5", "a@8"))
+  expect_true(all(map$durations >= 0))
 })
 
 test_that("per_test mutants run only their blocks and keep the full-suite verdicts", {
@@ -210,4 +212,55 @@ test_that("per_test mutants run only their blocks and keep the full-suite verdic
   expect_identical(on$results[names(off$results)], off$results)
   expect_true(any(grepl("run only the test blocks that cover them", on$messages)))
   expect_false(any(grepl("run only the test blocks", off$messages)))
+})
+
+test_that("prioritized runs restore the snapshots for their second stage", {
+  skip_on_cran()
+  skip_if_not_installed("pkgload")
+  skip_if_not_installed("covr")
+
+  pkg_dir <- file.path(tempfile(), "stagepkg")
+  dir.create(file.path(pkg_dir, "R"), recursive = TRUE)
+  dir.create(file.path(pkg_dir, "tests", "testthat"), recursive = TRUE)
+  on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
+  writeLines(c(
+    "Package: stagepkg", "Version: 0.1.0", "Title: t",
+    "Description: t.", "Author: a", "License: MIT",
+    "Config/testthat/edition: 3"
+  ), file.path(pkg_dir, "DESCRIPTION"))
+  writeLines("exportPattern(\"^[[:alpha:]]+\")", file.path(pkg_dir, "NAMESPACE"))
+  writeLines("f <- function(x) x + 1", file.path(pkg_dir, "R", "f.R"))
+  writeLines("library(testthat)\nlibrary(stagepkg)\ntest_check(\"stagepkg\")",
+             file.path(pkg_dir, "tests", "testthat.R"))
+  # The fast block runs first and kills no mutant of `+`; the slow one runs in the
+  # second stage and kills them through its snapshot.
+  writeLines(c(
+    "test_that(\"fast\", { expect_true(is.numeric(f(1))) })",
+    "test_that(\"slow\", { Sys.sleep(1); expect_snapshot(f(1)) })"
+  ), file.path(pkg_dir, "tests", "testthat", "test-a.R"))
+  callr::r(function(pkg_dir) {
+    Sys.setenv(NOT_CRAN = "true")
+    setwd(pkg_dir)
+    suppressMessages(pkgload::load_all(".", quiet = TRUE))
+    suppressMessages(testthat::test_dir("tests/testthat", reporter = "silent"))
+  }, args = list(pkg_dir = pkg_dir))
+  skip_if_not(file.exists(file.path(pkg_dir, "tests", "testthat", "_snaps", "a.md")))
+
+  run <- function(cg) {
+    messages <- character()
+    result <- withCallingHandlers(
+      mutate_package(pkg_dir, cores = 1, max_line_deletions = 0, cran = FALSE,
+                     strategy = "testthat", coverage_guided = cg),
+      message = function(m) {
+        messages <<- c(messages, conditionMessage(m))
+        invokeRestart("muffleMessage")
+      }
+    )
+    list(results = result$test_results, messages = messages)
+  }
+  off <- run(FALSE)
+  on <- run(TRUE)
+  expect_true(any(grepl("run their cheapest covering tests first", on$messages)))
+  expect_identical(on$results[names(off$results)], off$results)
+  expect_true(any(unlist(off$results) == "KILLED"))
 })

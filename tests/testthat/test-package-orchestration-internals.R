@@ -272,7 +272,7 @@ test_that("start_mutant_job starts runs, maps start errors, and honours plans", 
   }
 
   testthat::local_mocked_bindings(
-    start_package_tests = function(context, pkg_path, timeout_seconds, test_filter) {
+    start_package_tests = function(context, pkg_path, timeout_seconds, test_filter, next_stage) {
       job_result(TRUE, paste(pkg_path, timeout_seconds))
     },
     .package = "mutator")

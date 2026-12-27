@@ -161,18 +161,27 @@ run_testthat_package_tests <- function(...) {
   as_package_test_result(run_job_sync(start_testthat_tests(...)))
 }
 
+# `next_stage`, when supplied, is the second stage of a prioritized run (see
+# prioritize_tests()): list(test_filter, files = reduced lines by file name). It
+# runs after the first stage passes; a failure makes test_dir() throw.
 start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
-                                 cran, fail_fast, full_log, test_filter = NULL) {
+                                 cran, fail_fast, full_log, test_filter = NULL,
+                                 next_stage = NULL) {
   effective_args <- harness_args
   if (!is.null(test_filter)) {
     effective_args$filter <- test_filter
+  }
+  if (!is.null(next_stage)) {
+    next_args <- harness_args
+    next_args$filter <- next_stage$test_filter
+    next_stage <- list(harness_args = next_args, files = next_stage$files)
   }
 
   start_dev_tests_job(
     pkg_path = pkg_path,
     timeout_seconds = timeout_seconds,
     full_log = full_log,
-    body = function(pkg_path, not_cran, fail_fast, harness_args) {
+    body = function(pkg_path, not_cran, fail_fast, harness_args, next_stage) {
       # nocov start
       Sys.setenv(NOT_CRAN = not_cran)
       if (fail_fast) {
@@ -185,12 +194,37 @@ start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
       setwd(pkg_path)
       suppressMessages(pkgload::load_all(".", quiet = TRUE))
       reporter_file <- tempfile("mutator_reporter_")
-      reporter <- testthat::ProgressReporter$new(file = reporter_file)
       on.exit(unlink(reporter_file), add = TRUE)
-      results <- do.call(
-        testthat::test_dir,
-        c(list("tests/testthat", reporter = reporter), harness_args)
-      )
+      run_tests <- function(args) {
+        reporter <- testthat::ProgressReporter$new(file = reporter_file)
+        do.call(testthat::test_dir, c(list("tests/testthat", reporter = reporter), args))
+      }
+      # A reduced run drops the snapshots of the tests it did not run: keep them
+      # for the second stage.
+      snaps <- file.path("tests", "testthat", "_snaps")
+      snaps_backup <- tempfile("mutator_snaps_")
+      if (!is.null(next_stage) && dir.exists(snaps)) {
+        dir.create(snaps_backup)
+        file.copy(snaps, snaps_backup, recursive = TRUE)
+      }
+      on.exit(unlink(snaps_backup, recursive = TRUE), add = TRUE)
+      results <- run_tests(harness_args)
+      if (!is.null(next_stage)) {
+        if (dir.exists(snaps_backup)) {
+          unlink(snaps, recursive = TRUE)
+          file.copy(file.path(snaps_backup, "_snaps"), dirname(snaps), recursive = TRUE)
+        }
+        # As write_test_files(): a rename never writes through a link.
+        for (name in names(next_stage$files)) {
+          path <- file.path("tests", "testthat", name)
+          reduced <- tempfile("reduced_", tmpdir = dirname(path), fileext = ".R")
+          writeLines(next_stage$files[[name]], reduced, useBytes = TRUE)
+          if (!file.rename(reduced, path)) {
+            stop("Could not write the reduced test file ", path)
+          }
+        }
+        results <- run_tests(next_stage$harness_args)
+      }
       sum(results$failed)
       # nocov end
     },
@@ -198,7 +232,8 @@ start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
       pkg_path = pkg_path,
       not_cran = if (cran) "false" else "true",
       fail_fast = fail_fast,
-      harness_args = effective_args
+      harness_args = effective_args,
+      next_stage = next_stage
     ),
     framework_label = "testthat"
   )
@@ -251,9 +286,9 @@ start_tinytest_tests <- function(pkg_path, timeout_seconds, cran, full_log,
 }
 
 start_package_tests <- function(context, pkg_path, timeout_seconds = NA_real_,
-                                test_filter = NULL) {
+                                test_filter = NULL, next_stage = NULL) {
   framework <- test_framework(context$strategy)
-  framework$start(context, pkg_path, timeout_seconds, test_filter)
+  framework$start(context, pkg_path, timeout_seconds, test_filter, next_stage = next_stage)
 }
 
 run_package_tests <- function(context, pkg_path, timeout_seconds = NA_real_,
