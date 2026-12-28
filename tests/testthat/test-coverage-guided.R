@@ -242,7 +242,9 @@ test_that("prioritized runs restore the snapshots for their second stage", {
     Sys.setenv(NOT_CRAN = "true")
     setwd(pkg_dir)
     suppressMessages(pkgload::load_all(".", quiet = TRUE))
-    suppressMessages(testthat::test_dir("tests/testthat", reporter = "silent"))
+    # On CI, testthat records a new snapshot but counts it as a failure.
+    suppressMessages(testthat::test_dir("tests/testthat", reporter = "silent",
+                                        stop_on_failure = FALSE))
   }, args = list(pkg_dir = pkg_dir))
   skip_if_not(file.exists(file.path(pkg_dir, "tests", "testthat", "_snaps", "a.md")))
 
