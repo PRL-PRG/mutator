@@ -70,12 +70,12 @@ mutate_package(
 
   Optional timeout in seconds for each mutant run. If `NULL`, timeout is
   derived from baseline runtime with a small minimum floor. With the
-  `per_test` backend, a mutant that runs only part of the suite gets a
-  shorter timeout: a floor covering the fixed cost of a run (twice the
-  time a run spends outside tests, at least 20 seconds) plus three times
-  its expected test time, from the test durations measured during
-  coverage. An explicit `timeout_seconds` applies to every mutant. Still
-  works with compiled native code.
+  `per_test` backend or tinytest, a mutant that runs only part of the
+  suite gets a shorter timeout: a floor covering the fixed cost of a run
+  (twice the time a run spends outside tests, at least 20 seconds) plus
+  three times its expected test time, from the test durations measured
+  during coverage. An explicit `timeout_seconds` applies to every
+  mutant. Still works with compiled native code.
 
 - config_dir:
 
@@ -187,24 +187,24 @@ mutate_package(
 
   How `coverage_guided` attributes coverage to tests under the
   `testthat` strategy (ignored when `coverage_guided = FALSE` and for
-  the tinytest strategies, which have a single per-file driver).
-  `"per_test"` (the default) instruments the package once and runs the
-  suite a single time through a reporter that snapshots coverage per
-  top-level test block (`test_that()` or `describe()`), and each mutant
-  runs only the blocks that cover it, keeping the rest of their test
-  files. It also records how long each block takes, for test case
-  prioritization: a mutant first runs its cheapest covering blocks (up
-  to 20% of their total time), and the others only if those pass; the
-  mutants expected to take longest start first. This assumes that a
-  block does not depend on what earlier blocks did, and that a test file
-  can run more than once; if not, use `"per_file"`, which attributes
-  coverage per test file and runs whole files. Both depend on covr
-  internals. `"record_tests"` uses covr's `record_tests` in a single run
-  and relies only on covr's public output but, because covr credits a
-  covered line to the deepest test-directory frame, code reached through
-  a `helper-*.R`/`setup-*.R` wrapper is attributed to the helper rather
-  than the originating `test-*.R` file, and such mutants conservatively
-  run the whole suite.
+  the tinytest strategies, which attribute coverage per test file and
+  also run the cheapest covering files first). `"per_test"` (the
+  default) instruments the package once and runs the suite a single time
+  through a reporter that snapshots coverage per top-level test block
+  (`test_that()` or `describe()`), and each mutant runs only the blocks
+  that cover it, keeping the rest of their test files. It also records
+  how long each block takes, for test case prioritization: a mutant
+  first runs its cheapest covering blocks (up to 20% of their total
+  time), and the others only if those pass; the mutants expected to take
+  longest start first. This assumes that a block does not depend on what
+  earlier blocks did, and that a test file can run more than once; if
+  not, use `"per_file"`, which attributes coverage per test file and
+  runs whole files. Both depend on covr internals. `"record_tests"` uses
+  covr's `record_tests` in a single run and relies only on covr's public
+  output but, because covr credits a covered line to the deepest
+  test-directory frame, code reached through a `helper-*.R`/`setup-*.R`
+  wrapper is attributed to the helper rather than the originating
+  `test-*.R` file, and such mutants conservatively run the whole suite.
 
 - target_margin:
 
@@ -359,9 +359,9 @@ result <- mutate_package(pkg, cores = 1, max_mutants = 1, timeout_seconds = 10)
 #>   R/add.R:1   '+' -> '-'
 #>     > 1 | add <- function(x, y) x + y
 #> Timing (seconds):
-#>   Baseline run:          1.5
+#>   Baseline run:          1.3
 #>   Mutant generation:     0.0
-#>   Test execution:        0.9
+#>   Test execution:        0.8
 #>   Equivalence detection: 0.0
 #> 
 #> Mutation Testing Summary:

@@ -206,18 +206,19 @@ package’s real load/compile cost, avoiding manual tuning. Pass
 <code>timeout_seconds</code> to override it entirely.</p>
 <p>When <code>cores = 1</code>, the timing for the baseline suite is
 used.</p>
-<p>With the default <code>coverage_backend = "per_test"</code>, a mutant
-that runs only part of the suite gets a shorter timeout, so that a hang
-costs about as much as the tests it should have run. Its expected test
-time is its share of the test durations measured during coverage, times
-the contended baseline. Its timeout is a floor plus 3 times that
-expected time, and at most the global timeout. The floor covers what
-every run pays besides its tests (starting R, <code>load_all()</code>,
-helper and setup files): the concurrent calibration runs measure that
-time, and the floor is twice its median, at least 20 seconds (and 20
-seconds when it was not measured, e.g. with <code>cores = 1</code>).
-Mutants that run the whole suite keep the global timeout, and
-<code>timeout_seconds</code> applies to every mutant.</p>
+<p>With the default <code>coverage_backend = "per_test"</code>, and with
+the tinytest strategies, a mutant that runs only part of the suite gets
+a shorter timeout, so that a hang costs about as much as the tests it
+should have run. Its expected test time is its share of the test
+durations measured during coverage, times the contended baseline. Its
+timeout is a floor plus 3 times that expected time, and at most the
+global timeout. The floor covers what every run pays besides its tests
+(starting R, <code>load_all()</code>, helper and setup files): the
+concurrent calibration runs measure that time, and the floor is twice
+its median, at least 20 seconds (and 20 seconds when it was not
+measured, e.g. with <code>cores = 1</code>). Mutants that run the whole
+suite keep the global timeout, and <code>timeout_seconds</code> applies
+to every mutant.</p>
 </div>
 <div class="section level2">
 <h2 id="cran-mode-test-selection">CRAN mode (test selection)<a class="anchor" aria-label="anchor" href="#cran-mode-test-selection"></a>
@@ -464,7 +465,9 @@ runs the others only if those pass. A mutant killed by a cheap test thus
 stops early. The helpers, setup files and top-level code of the test
 files then run once per stage. Mutants are also scheduled longest first,
 so that a few long runs do not finish alone on an otherwise idle pool of
-workers.</p>
+workers. The tinytest strategies, which ignore
+<code>coverage_backend</code>, do the same with whole test
+files.</p>
 </li>
 <li><p><strong><code>"per_file"</code></strong> works the same way, per
 test file, and runs whole test files.</p></li>

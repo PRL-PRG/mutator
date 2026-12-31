@@ -164,17 +164,18 @@ entirely.
 
 When `cores = 1`, the timing for the baseline suite is used.
 
-With the default `coverage_backend = "per_test"`, a mutant that runs
-only part of the suite gets a shorter timeout, so that a hang costs
-about as much as the tests it should have run. Its expected test time is
-its share of the test durations measured during coverage, times the
-contended baseline. Its timeout is a floor plus 3 times that expected
-time, and at most the global timeout. The floor covers what every run
-pays besides its tests (starting R, `load_all()`, helper and setup
-files): the concurrent calibration runs measure that time, and the floor
-is twice its median, at least 20 seconds (and 20 seconds when it was not
-measured, e.g. with `cores = 1`). Mutants that run the whole suite keep
-the global timeout, and `timeout_seconds` applies to every mutant.
+With the default `coverage_backend = "per_test"`, and with the tinytest
+strategies, a mutant that runs only part of the suite gets a shorter
+timeout, so that a hang costs about as much as the tests it should have
+run. Its expected test time is its share of the test durations measured
+during coverage, times the contended baseline. Its timeout is a floor
+plus 3 times that expected time, and at most the global timeout. The
+floor covers what every run pays besides its tests (starting R,
+`load_all()`, helper and setup files): the concurrent calibration runs
+measure that time, and the floor is twice its median, at least 20
+seconds (and 20 seconds when it was not measured, e.g. with
+`cores = 1`). Mutants that run the whole suite keep the global timeout,
+and `timeout_seconds` applies to every mutant.
 
 ## CRAN mode (test selection)
 
@@ -433,7 +434,8 @@ attribution (and therefore speed-up) depends on the backend
   early. The helpers, setup files and top-level code of the test files
   then run once per stage. Mutants are also scheduled longest first, so
   that a few long runs do not finish alone on an otherwise idle pool of
-  workers.
+  workers. The tinytest strategies, which ignore `coverage_backend`, do
+  the same with whole test files.
 
 - **`"per_file"`** works the same way, per test file, and runs whole
   test files.

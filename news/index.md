@@ -13,6 +13,8 @@
 - Per-mutant timeouts with `coverage_backend = "per_test"`: a mutant
   that runs only part of the suite times out after a floor plus 3 times
   its expected test time, instead of the timeout of the whole suite.
+- Test case prioritization and per-mutant timeouts also apply to the
+  tinytest strategies, per test file.
 - Coverage-guided selection no longer misses tests that reach a function
   only through other functions defined with it inside
   [`local()`](https://rdrr.io/r/base/eval.html), a list or an
