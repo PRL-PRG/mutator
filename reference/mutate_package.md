@@ -72,7 +72,7 @@ mutate_package(
   derived from baseline runtime with a small minimum floor. With the
   `per_test` backend, a mutant that runs only part of the suite gets a
   shorter timeout: a floor covering the fixed cost of a run (twice the
-  time a run spends outside tests, at least 10 seconds) plus three times
+  time a run spends outside tests, at least 20 seconds) plus three times
   its expected test time, from the test durations measured during
   coverage. An explicit `timeout_seconds` applies to every mutant. Still
   works with compiled native code.
@@ -359,9 +359,9 @@ result <- mutate_package(pkg, cores = 1, max_mutants = 1, timeout_seconds = 10)
 #>   R/add.R:1   '+' -> '-'
 #>     > 1 | add <- function(x, y) x + y
 #> Timing (seconds):
-#>   Baseline run:          0.9
+#>   Baseline run:          1.5
 #>   Mutant generation:     0.0
-#>   Test execution:        0.6
+#>   Test execution:        0.9
 #>   Equivalence detection: 0.0
 #> 
 #> Mutation Testing Summary:

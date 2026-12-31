@@ -157,7 +157,7 @@ To avoid this,
 first runs the baseline suite once on its own (to confirm it passes and
 fail fast otherwise), then runs it `cores` times **concurrently** and
 takes the slowest of those as the *contended baseline*. The timeout is
-`max(contended_baseline * 1.5, 5s)`. This self-calibrates to the
+`max(contended_baseline * 1.5, 20s)`. This self-calibrates to the
 machine, the chosen parallelism, and the package’s real load/compile
 cost, avoiding manual tuning. Pass `timeout_seconds` to override it
 entirely.
@@ -172,7 +172,7 @@ contended baseline. Its timeout is a floor plus 3 times that expected
 time, and at most the global timeout. The floor covers what every run
 pays besides its tests (starting R, `load_all()`, helper and setup
 files): the concurrent calibration runs measure that time, and the floor
-is twice its median, at least 10 seconds (15 seconds when it was not
+is twice its median, at least 20 seconds (and 20 seconds when it was not
 measured, e.g. with `cores = 1`). Mutants that run the whole suite keep
 the global timeout, and `timeout_seconds` applies to every mutant.
 
@@ -408,7 +408,11 @@ without changing a mutant’s verdict.
 
 Requires the `covr` package, which mutator only suggests: if it is not
 installed, mutator says so and runs the full suite for every mutant.
-Coverage attribution (and therefore speed-up) depends on the backend
+covr 4.1.0 or later is recommended: older versions cannot tell which
+tests reach functions kept in
+[`local()`](https://rdrr.io/r/base/eval.html), lists, environments or
+closures, so the mutants of those functions run the full suite. Coverage
+attribution (and therefore speed-up) depends on the backend
 (`coverage_backend`):
 
 - **`"per_test"`** (default) instruments the package once and runs the

@@ -200,7 +200,7 @@ every mutant (leading to numerous false <code>HANG</code>s).</p>
 suite once on its own (to confirm it passes and fail fast otherwise),
 then runs it <code>cores</code> times <strong>concurrently</strong> and
 takes the slowest of those as the <em>contended baseline</em>. The
-timeout is <code>max(contended_baseline * 1.5, 5s)</code>. This
+timeout is <code>max(contended_baseline * 1.5, 20s)</code>. This
 self-calibrates to the machine, the chosen parallelism, and the
 package’s real load/compile cost, avoiding manual tuning. Pass
 <code>timeout_seconds</code> to override it entirely.</p>
@@ -214,9 +214,9 @@ the contended baseline. Its timeout is a floor plus 3 times that
 expected time, and at most the global timeout. The floor covers what
 every run pays besides its tests (starting R, <code>load_all()</code>,
 helper and setup files): the concurrent calibration runs measure that
-time, and the floor is twice its median, at least 10 seconds (15 seconds
-when it was not measured, e.g. with <code>cores = 1</code>). Mutants
-that run the whole suite keep the global timeout, and
+time, and the floor is twice its median, at least 20 seconds (and 20
+seconds when it was not measured, e.g. with <code>cores = 1</code>).
+Mutants that run the whole suite keep the global timeout, and
 <code>timeout_seconds</code> applies to every mutant.</p>
 </div>
 <div class="section level2">
@@ -439,8 +439,11 @@ assumes the suite deterministically exercises the code, so it changes
 <em>which</em> tests run without changing a mutant’s verdict.</p>
 <p>Requires the <code>covr</code> package, which mutator only suggests:
 if it is not installed, mutator says so and runs the full suite for
-every mutant. Coverage attribution (and therefore speed-up) depends on
-the backend (<code>coverage_backend</code>):</p>
+every mutant. covr 4.1.0 or later is recommended: older versions cannot
+tell which tests reach functions kept in <code><a href="https://rdrr.io/r/base/eval.html" class="external-link">local()</a></code>, lists,
+environments or closures, so the mutants of those functions run the full
+suite. Coverage attribution (and therefore speed-up) depends on the
+backend (<code>coverage_backend</code>):</p>
 <ul>
 <li>
 <p><strong><code>"per_test"</code></strong> (default) instruments

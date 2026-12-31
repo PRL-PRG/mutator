@@ -114,7 +114,7 @@ all mutants are tested.</p></dd>
 If <code>NULL</code>, timeout is derived from baseline runtime with a small minimum
 floor. With the <code>per_test</code> backend, a mutant that runs only part of the
 suite gets a shorter timeout: a floor covering the fixed cost of a run
-(twice the time a run spends outside tests, at least 10 seconds) plus three
+(twice the time a run spends outside tests, at least 20 seconds) plus three
 times its expected test time, from the test durations measured during
 coverage. An explicit <code>timeout_seconds</code> applies to every mutant. Still works
 with compiled native code.</p></dd>
@@ -362,9 +362,9 @@ package through the slower installed-tests path for comparison).</p>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   <span style="color: #00BBBB; font-weight: bold;">R/add.R:1</span>   '+' -&gt; '-'</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>     &gt; <span style="color: #555555;">1</span> | <span style="color: #BB0000;">add &lt;- function(x, y) x + y</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Timing (seconds):</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   Baseline run:          0.9</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   Baseline run:          1.5</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Mutant generation:     0.0</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   Test execution:        0.6</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   Test execution:        0.9</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Equivalence detection: 0.0</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Mutation Testing Summary:</span>
