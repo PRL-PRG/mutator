@@ -53,7 +53,7 @@ all mutants are tested.}
 If \code{NULL}, timeout is derived from baseline runtime with a small minimum
 floor. With the \code{per_test} backend, a mutant that runs only part of the
 suite gets a shorter timeout: a floor covering the fixed cost of a run
-(twice the time a run spends outside tests, at least 10 seconds) plus three
+(twice the time a run spends outside tests, at least 20 seconds) plus three
 times its expected test time, from the test durations measured during
 coverage. An explicit \code{timeout_seconds} applies to every mutant. Still works
 with compiled native code.}

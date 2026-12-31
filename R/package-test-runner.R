@@ -447,8 +447,7 @@ create_calibration_package <- function(worker, root, pkg_dir, source_file,
 determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
                                      workers, mutants, pkg_dir, source_files,
                                      isolate, test_context, full_log,
-                                     multiplier = 1.5, floor_seconds = 5,
-                                     mutant_floor_seconds = 15) {
+                                     multiplier = 1.5, floor_seconds = 20) {
   contended_seconds <- baseline_seconds
   fixed_seconds <- NA_real_
   if (is.null(explicit_timeout) && workers > 1 && length(mutants) > 0) {
@@ -503,11 +502,7 @@ determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
     stop("Could not derive a valid timeout from baseline execution.", call. = FALSE)
   }
   # Twice the fixed cost: a prioritized run sources the helpers twice.
-  mutant_floor <- if (is.finite(fixed_seconds)) {
-    max(10, 2 * fixed_seconds)
-  } else {
-    mutant_floor_seconds
-  }
+  mutant_floor <- max(floor_seconds, 2 * fixed_seconds, na.rm = TRUE)
   scale <- if (is.null(explicit_timeout)) {
     list(contended = contended_seconds, floor = mutant_floor)
   }

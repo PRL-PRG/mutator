@@ -125,8 +125,8 @@ test_that("a derived mutant timeout respects the floor", {
   )
 
   expect_equal(timeout$timeout, 5)
-  # Without calibration, mutants get the default floor.
-  expect_equal(timeout$scale, list(contended = 0.01, floor = 15))
+  # Without calibration, the mutant floor is the same minimum.
+  expect_equal(timeout$scale, list(contended = 0.01, floor = 5))
 })
 
 test_that("calibration measures the fixed cost of a run for the mutant floor", {
@@ -139,17 +139,17 @@ test_that("calibration measures the fixed cost of a run for the mutant floor", {
     )
   }
   timeouts <- calibrate(list(
-    list(elapsed = 20, test_seconds = 14),
-    list(elapsed = 22, test_seconds = 14),
-    list(elapsed = 21, test_seconds = 14)
+    list(elapsed = 26, test_seconds = 14),
+    list(elapsed = 28, test_seconds = 14),
+    list(elapsed = 27, test_seconds = 14)
   ))
-  expect_equal(timeouts$timeout, 33)
-  expect_equal(timeouts$scale, list(contended = 22, floor = 14))
+  expect_equal(timeouts$timeout, 42)
+  expect_equal(timeouts$scale, list(contended = 28, floor = 26))
 
-  # A fast setup still gets 10 seconds; no test time means the default floor.
+  # A fast setup, or one that was not measured, still gets 20 seconds.
   fast <- list(elapsed = 20, test_seconds = 19)
-  expect_equal(calibrate(list(fast, fast))$scale$floor, 10)
-  expect_equal(calibrate(list(list(elapsed = 20), list(elapsed = 21)))$scale$floor, 15)
+  expect_equal(calibrate(list(fast, fast))$scale$floor, 20)
+  expect_equal(calibrate(list(list(elapsed = 20), list(elapsed = 21)))$scale$floor, 20)
 })
 
 test_that("mutant_timeout scales with the expected share of the suite", {

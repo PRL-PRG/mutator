@@ -10,14 +10,14 @@
   Mutants expected to take longest start first.
 - Per-mutant timeouts with `coverage_backend = "per_test"`: a mutant that runs
   only part of the suite times out after a floor plus 3 times its expected test
-  time, instead of the timeout of the whole suite. The floor is twice the fixed
-  cost of a run (starting R, loading the package, helpers), measured during
-  timeout calibration.
+  time, instead of the timeout of the whole suite. 
 - Coverage-guided selection no longer misses tests that reach a function only
   through other functions defined with it inside `local()`, a list or an
   environment. Their mutants could be reported as survived although the full
   suite kills them, with any `coverage_backend`. This needs covr 4.1.0; with an
   older version, every mutant runs the full suite.
+- The derived mutant timeout is now at least 20 seconds instead of 5: with a very
+  fast test suite, a mutant that was only slow to fail was reported as `HANG`.
 
 # mutator 0.4.0
 

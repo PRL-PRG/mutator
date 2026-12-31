@@ -367,7 +367,7 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
 #'   If `NULL`, timeout is derived from baseline runtime with a small minimum
 #'   floor. With the `per_test` backend, a mutant that runs only part of the
 #'   suite gets a shorter timeout: a floor covering the fixed cost of a run
-#'   (twice the time a run spends outside tests, at least 10 seconds) plus three
+#'   (twice the time a run spends outside tests, at least 20 seconds) plus three
 #'   times its expected test time, from the test durations measured during
 #'   coverage. An explicit `timeout_seconds` applies to every mutant. Still works
 #'   with compiled native code.
@@ -567,7 +567,7 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
     }
   }
   timeout_multiplier <- 1.5
-  timeout_floor_seconds <- 5
+  timeout_floor_seconds <- 20
   max_mutants <- normalize_max_mutants(max_mutants)
   max_line_deletions <- normalize_max_mutants(max_line_deletions, "max_line_deletions")
   if (is.null(max_line_deletions)) {
