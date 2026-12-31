@@ -22,8 +22,7 @@ jobs:
       # Only the changed lines in pull requests; the whole package on pushes.
       changes: pr
       isolate: true
-      # Exact file-level coverage attribution (no helper-file fallback), so each
-      # mutant runs only the test file(s) that cover it.
-      coverage-backend: per_file
+      # Each mutant runs only the test blocks that cover it, the cheapest first.
+      coverage-backend: per_test
       deploy-badge: true
       artifact-name: mutation-score
