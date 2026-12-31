@@ -14,8 +14,9 @@
 - Coverage-guided selection no longer misses tests that reach a function only
   through other functions defined with it inside `local()`, a list or an
   environment. Their mutants could be reported as survived although the full
-  suite kills them, with any `coverage_backend`. This needs covr 4.1.0; with an
-  older version, every mutant runs the full suite.
+  suite kills them, with any `coverage_backend`. With covr
+  older than 4.1.0, which cannot follow these calls, the mutants of such
+  functions run the full suite.
 - The derived mutant timeout is now at least 20 seconds instead of 5: with a very
   fast test suite, a mutant that was only slow to fail was reported as `HANG`.
 

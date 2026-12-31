@@ -25,7 +25,7 @@ Imports:
     processx (>= 3.4.0),
     R6
 Suggests:
-    covr (>= 4.1.0),
+    covr,
     xml2,
     pkgbuild,
     cli,

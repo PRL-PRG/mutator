@@ -6,7 +6,8 @@
 # under the testthat strategy; see mutate_package(coverage_guided=).
 
 # full_traversal also counts calls between functions inside local(), lists and
-# environments. Without it, the tests that reach a line only that way are missed.
+# environments. Without it, the tests that reach a line only that way are missed;
+# covr ignores it before 4.1.0 (see untraced_function_ranges()).
 # The others disable covr's comment-based exclusions (its "nocov" line and
 # start/end range markers). Should probably remove now that we honour covr
 # annotations.

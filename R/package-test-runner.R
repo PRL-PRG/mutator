@@ -33,11 +33,7 @@ package_test_result <- function(passed, failure = NULL) {
   structure(isTRUE(passed), failure = failure)
 }
 
-# Older versions ignore covr.full_traversal (see covr_options).
-covr_available <- function() {
-  requireNamespace("covr", quietly = TRUE) &&
-    utils::packageVersion("covr") >= "4.1.0"
-}
+covr_available <- function() requireNamespace("covr", quietly = TRUE)
 
 prepare_package_test_context <- function(pkg_dir, strategy, cran, fail_fast,
                                          full_log, coverage_guided) {
@@ -64,10 +60,10 @@ prepare_package_test_context <- function(pkg_dir, strategy, cran, fail_fast,
   # fall back to the full suite with a note rather than failing or warning.
   if (isTRUE(coverage_guided) && !covr_available()) {
     message(
-      "Coverage-guided test selection needs the 'covr' package (>= 4.1.0), ",
-      "which is not installed; running the full test suite for every mutant ",
-      "instead. Install or update covr to speed this up, or pass ",
-      "coverage_guided = FALSE to silence this message."
+      "Coverage-guided test selection needs the 'covr' package, which is not ",
+      "installed; running the full test suite for every mutant instead. ",
+      "Install covr to speed this up, or pass coverage_guided = FALSE to ",
+      "silence this message."
     )
     coverage_guided <- FALSE
   }
@@ -382,6 +378,9 @@ run_package_baseline <- function(pkg_dir, context, coverage_guided,
         backend = coverage_backend,
         cran = context$cran
       )
+      if (!covr_follows_nested_functions()) {
+        coverage_map <- mark_untraced_functions(coverage_map, pkg_dir)
+      }
       # covr builds an instrumented temporary copy and therefore does not leave
       # compiled objects in the source package. Dev-mode mutant copies share src/,
       # so compile it once before parallel workers can race over the same outputs.
