@@ -254,7 +254,7 @@ mutator depends on:
   - **pkgload**: For loading mutated package copies
   - **testthat**: For test execution
   - **xml2**: For running C++ tests through `testthat::run_cpp_tests()`
-  - **covr** (optional): For coverage-guided test selection
+  - **covr** (>= 4.1.0, optional): For coverage-guided test selection
     (`coverage_guided = TRUE`); without it, every mutant runs the full suite
   - **callr** and **processx**: For running the mutants' install and test
     processes in parallel, with hard timeouts

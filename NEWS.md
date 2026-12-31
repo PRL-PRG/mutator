@@ -13,6 +13,11 @@
   time, instead of the timeout of the whole suite. The floor is twice the fixed
   cost of a run (starting R, loading the package, helpers), measured during
   timeout calibration.
+- Coverage-guided selection no longer misses tests that reach a function only
+  through other functions defined with it inside `local()`, a list or an
+  environment. Their mutants could be reported as survived although the full
+  suite kills them, with any `coverage_backend`. This needs covr 4.1.0; with an
+  older version, every mutant runs the full suite.
 
 # mutator 0.4.0
 

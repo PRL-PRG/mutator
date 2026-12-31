@@ -266,3 +266,41 @@ test_that("prioritized runs restore the snapshots for their second stage", {
   expect_identical(on$results[names(off$results)], off$results)
   expect_true(any(unlist(off$results) == "KILLED"))
 })
+
+test_that("coverage follows calls between functions inside local()", {
+  skip_on_cran()
+  skip_if_not_installed("covr", "4.1.0")
+
+  pkg_dir <- file.path(tempfile(), "localpkg")
+  dir.create(file.path(pkg_dir, "R"), recursive = TRUE)
+  dir.create(file.path(pkg_dir, "tests", "testthat"), recursive = TRUE)
+  on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
+  writeLines(c(
+    "Package: localpkg", "Version: 0.1.0", "Title: t",
+    "Description: t.", "Author: a", "License: MIT"
+  ), file.path(pkg_dir, "DESCRIPTION"))
+  writeLines("exportPattern(\"^[[:alpha:]]+\")", file.path(pkg_dir, "NAMESPACE"))
+  writeLines(c(
+    "fns <- local({",
+    "  inner <- function(x) {",
+    "    x + 1",
+    "  }",
+    "  outer <- function(x) inner(x)",
+    "  list(inner = inner, outer = outer)",
+    "})",
+    "inner <- fns$inner",
+    "outer <- fns$outer"
+  ), file.path(pkg_dir, "R", "f.R"))
+  writeLines("library(testthat)\nlibrary(localpkg)\ntest_check(\"localpkg\")",
+             file.path(pkg_dir, "tests", "testthat.R"))
+  writeLines("test_that(\"direct\", { expect_true(is.numeric(inner(1))) })",
+             file.path(pkg_dir, "tests", "testthat", "test-direct.R"))
+  writeLines("test_that(\"through outer\", { expect_equal(outer(1), 2) })",
+             file.path(pkg_dir, "tests", "testthat", "test-outer.R"))
+
+  for (backend in c("record_tests", "per_file", "per_test")) {
+    map <- build_coverage_test_map(pkg_dir, backend = backend, cran = FALSE)
+    selected <- select_test_files(map, "f.R", 3L, 3L)
+    expect_setequal(test_token_file(selected), c("direct", "outer"))
+  }
+})

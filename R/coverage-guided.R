@@ -5,9 +5,13 @@
 # free-standing and argument-driven so they can be tested in isolation. Used only
 # under the testthat strategy; see mutate_package(coverage_guided=).
 
-# Disable covr's comment-based exclusions (its "nocov" line and start/end range
-# markers). Should probably remove now that we honour covr annotations.
-covr_no_exclusions <- list(
+# full_traversal also counts calls between functions inside local(), lists and
+# environments. Without it, the tests that reach a line only that way are missed.
+# The others disable covr's comment-based exclusions (its "nocov" line and
+# start/end range markers). Should probably remove now that we honour covr
+# annotations.
+covr_options <- list(
+  covr.full_traversal = TRUE,
   covr.exclude_start = "<<mutator-no-exclude-start>>",
   covr.exclude_end = "<<mutator-no-exclude-end>>",
   covr.exclude_pattern = "<<mutator-no-exclude>>"
@@ -35,7 +39,7 @@ build_coverage_test_map <- function(pkg_dir, backend = "per_test", cran = TRUE) 
 # "ambiguous" so select_test_files() falls back to the full suite. Keyed by source
 # basename (unique within R/) to sidestep covr's relative-vs-absolute paths.
 build_coverage_map_record_tests <- function(pkg_dir, cran = TRUE) {
-  old <- options(c(list(covr.record_tests = TRUE), covr_no_exclusions))
+  old <- options(c(list(covr.record_tests = TRUE), covr_options))
   on.exit(options(old), add = TRUE)
   old_not_cran <- Sys.getenv("NOT_CRAN", unset = NA_character_)
   on.exit({
@@ -229,7 +233,7 @@ build_coverage_map_reporter <- function(pkg_dir, cran = TRUE, backend = "per_tes
     harness_args = harness_args,
     per_test = identical(backend, "per_test")
   )
-  old <- options(covr_no_exclusions)
+  old <- options(covr_options)
   on.exit(options(old), add = TRUE)
   covr::package_coverage(pkg_dir, type = "none", code = code)
 
@@ -300,7 +304,7 @@ build_coverage_map_tinytest <- function(pkg_dir, backend = NULL, cran = TRUE) {
   out <- tempfile("mutator_tinytest_cov_", fileext = ".rds")
   on.exit(unlink(out), add = TRUE)
   code <- tinytest_perfile_collect_code(testdir = testdir, out = out, cran = cran)
-  old <- options(covr_no_exclusions)
+  old <- options(covr_options)
   on.exit(options(old), add = TRUE)
   covr::package_coverage(pkg_dir, type = "none", code = code)
 
