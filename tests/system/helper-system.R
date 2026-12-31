@@ -149,6 +149,16 @@ system_invariance_variants <- function(package) {
     )
   }
 
+  if (is_tinytest) {
+    # Without an explicit timeout, to also exercise the per-mutant ones.
+    variants$coverage_tinytest <- list(
+      max_mutants = invariant_sample,
+      strategy = native,
+      coverage_guided = TRUE,
+      timeout_seconds = NULL
+    )
+  }
+
   if (is_testthat) {
     variants$coverage_record_tests <- list(
       max_mutants = invariant_sample,

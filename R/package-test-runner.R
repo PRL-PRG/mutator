@@ -258,12 +258,12 @@ run_tinytest_package_tests <- function(...) {
 }
 
 start_tinytest_tests <- function(pkg_path, timeout_seconds, cran, full_log,
-                                 test_filter = NULL) {
+                                 test_filter = NULL, next_stage = NULL) {
   start_dev_tests_job(
     pkg_path = pkg_path,
     timeout_seconds = timeout_seconds,
     full_log = full_log,
-    body = function(pkg_path, not_cran, at_home, test_filter) {
+    body = function(pkg_path, not_cran, at_home, test_filter, next_filter) {
       # nocov start
       if (!requireNamespace("tinytest", quietly = TRUE)) {
         stop("The 'tinytest' package is required to run this package's tests.")
@@ -273,21 +273,34 @@ start_tinytest_tests <- function(pkg_path, timeout_seconds, cran, full_log,
       on.exit(setwd(oldwd), add = TRUE)
       setwd(pkg_path)
       suppressMessages(pkgload::load_all(".", quiet = TRUE))
-      pattern <- if (is.null(test_filter)) "^test.*\\.[rR]$" else test_filter
-      results <- tinytest::run_test_dir(
-        "inst/tinytest",
-        pattern = pattern,
-        at_home = at_home,
-        verbose = 0
-      )
-      sum(!vapply(results, isTRUE, logical(1)))
+      if (is.null(test_filter)) {
+        test_filter <- "^test.*\\.[rR]$"
+      }
+      n_failed <- 0L
+      test_seconds <- 0
+      # The second stage, if any, only runs once the first one passes.
+      for (pattern in c(test_filter, next_filter)) {
+        results <- tinytest::run_test_dir(
+          "inst/tinytest",
+          pattern = pattern,
+          at_home = at_home,
+          verbose = 0
+        )
+        n_failed <- sum(!vapply(results, isTRUE, logical(1)))
+        test_seconds <- test_seconds + attr(results, "duration")
+        if (n_failed > 0L) {
+          break
+        }
+      }
+      structure(n_failed, test_seconds = test_seconds)
       # nocov end
     },
     args = list(
       pkg_path = pkg_path,
       not_cran = if (cran) "false" else "true",
       at_home = !isTRUE(cran),
-      test_filter = test_filter
+      test_filter = test_filter,
+      next_filter = next_stage$test_filter
     ),
     framework_label = "tinytest"
   )
@@ -664,7 +677,12 @@ start_installed_tests_job <- function(pkg_path, timeout_seconds, template_lib,
     job$timeout_message <- "reached elapsed time limit: installed-package tests exceeded the mutant timeout"
     job$on_exit <- function(job) {
       passed <- identical(as.integer(job$proc$get_exit_status()), 0L)
-      job_result(passed, if (!passed) fail_message(pkg_name))
+      final <- job_result(passed, if (!passed) fail_message(pkg_name))
+      seconds_file <- file.path(temp_out, "test_seconds")
+      if (file.exists(seconds_file)) {
+        final$test_seconds <- as.numeric(readLines(seconds_file))
+      }
+      final
     }
     NULL
   }
@@ -732,7 +750,8 @@ run_tinytest_installed_package_tests <- function(...) {
 
 start_tinytest_installed_tests <- function(pkg_path, timeout_seconds,
                                            template_lib, template_has_libs,
-                                           cran, test_filter = NULL) {
+                                           cran, test_filter = NULL,
+                                           next_stage = NULL) {
   start_installed_tests_job(
     pkg_path = pkg_path,
     timeout_seconds = timeout_seconds,
@@ -741,18 +760,25 @@ start_tinytest_installed_tests <- function(pkg_path, timeout_seconds,
     cran = cran,
     test_filter = test_filter,
     make_runner_lines = function(pkg_name, temp_lib, temp_out, cran, test_filter) {
-      pattern_arg <- if (is.null(test_filter)) {
+      # test_package() throws on a failure, so the second stage, if any, only runs
+      # once the first one passes.
+      patterns <- if (is.null(test_filter)) {
         ""
       } else {
-        sprintf(", pattern = %s", deparse(test_filter))
+        sprintf(
+          ", pattern = %s",
+          vapply(c(test_filter, next_stage$test_filter), deparse, character(1), width.cutoff = 500L)
+        )
       }
       c(
         sprintf("Sys.setenv(NOT_CRAN = %s)", deparse(if (cran) "false" else "true")),
         "ok <- tryCatch({",
+        "  seconds <- 0",
         sprintf(
-          "  tinytest::test_package(%s, lib.loc = %s, at_home = %s%s)",
-          deparse(pkg_name), deparse(temp_lib), deparse(!isTRUE(cran)), pattern_arg
+          "  seconds <- seconds + attr(tinytest::test_package(%s, lib.loc = %s, at_home = %s%s), \"duration\")",
+          deparse(pkg_name), deparse(temp_lib), deparse(!isTRUE(cran)), patterns
         ),
+        sprintf("  writeLines(format(seconds), %s)", deparse(file.path(temp_out, "test_seconds"))),
         "  TRUE",
         "}, error = function(e) FALSE)",
         "quit(save = \"no\", status = if (isTRUE(ok)) 0L else 1L)"

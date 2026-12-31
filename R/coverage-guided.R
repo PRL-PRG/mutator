@@ -251,10 +251,14 @@ build_coverage_map_reporter <- function(pkg_dir, cran = TRUE, backend = "per_tes
       call. = FALSE)
   }
 
-  map <- invert_perfile_capture(res$captured)
-  if (length(res$times) > 0L) {
-    map$durations <- vapply(res$times, function(t) t, numeric(1))
-    names(map$durations) <- capture_token(names(res$times))
+  add_durations(invert_perfile_capture(res$captured), res$times)
+}
+
+# `times`: seconds by capture key, used to prioritize tests and size timeouts.
+add_durations <- function(map, times) {
+  if (length(times) > 0L) {
+    map$durations <- vapply(times, function(t) t, numeric(1))
+    names(map$durations) <- capture_token(names(times))
   }
   map
 }
@@ -274,20 +278,22 @@ tinytest_perfile_collect_code <- function(testdir, out, cran) {
     "local({",
     covr_perfile_counter_helpers(),
     "  files <- dir(testdir, pattern = '^test.*\\\\.[rR]$')",
-    "  captured <- list(); nfail <- 0L",
+    "  captured <- list(); times <- list(); nfail <- 0L",
     "  oldwd <- getwd()",
     "  on.exit(setwd(oldwd), add = TRUE)",
     "  setwd(testdir)",
     "  err <- tryCatch({",
     "    for (f in files) {",
     "      reset()",
+    "      since <- Sys.time()",
     "      res <- tinytest::run_test_file(f, at_home = at_home, verbose = 0)",
     "      nfail <- nfail + sum(!vapply(res, isTRUE, logical(1)))",
+    "      times[[f]] <- as.numeric(difftime(Sys.time(), since, units = 'secs'))",
     "      captured[[f]] <- snap()",
     "    }",
     "    NA_character_",
     "  }, error = function(e) conditionMessage(e))",
-    "  saveRDS(list(captured = captured, nfail = nfail, err = err), out)",
+    "  saveRDS(list(captured = captured, times = times, nfail = nfail, err = err), out)",
     "})"
   )
 }
@@ -322,7 +328,7 @@ build_coverage_map_tinytest <- function(pkg_dir, backend = NULL, cran = TRUE) {
       call. = FALSE)
   }
 
-  invert_perfile_capture(res$captured)
+  add_durations(invert_perfile_capture(res$captured), res$times)
 }
 
 # Decide which test files to run for a mutant at [start_line, end_line] of source

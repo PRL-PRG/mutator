@@ -365,7 +365,7 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
 #'   all mutants are tested.
 #' @param timeout_seconds Optional timeout in seconds for each mutant run.
 #'   If `NULL`, timeout is derived from baseline runtime with a small minimum
-#'   floor. With the `per_test` backend, a mutant that runs only part of the
+#'   floor. With the `per_test` backend or tinytest, a mutant that runs only part of the
 #'   suite gets a shorter timeout: a floor covering the fixed cost of a run
 #'   (twice the time a run spends outside tests, at least 20 seconds) plus three
 #'   times its expected test time, from the test durations measured during
@@ -444,7 +444,8 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
 #'   every mutant. Pass `FALSE` to disable it (and silence that warning).
 #' @param coverage_backend How `coverage_guided` attributes coverage to tests
 #'   under the `testthat` strategy (ignored when `coverage_guided = FALSE` and for
-#'   the tinytest strategies, which have a single per-file driver). `"per_test"`
+#'   the tinytest strategies, which attribute coverage per test file and also run
+#'   the cheapest covering files first). `"per_test"`
 #'   (the default) instruments the package once and runs the suite a single time
 #'   through a reporter that snapshots coverage per top-level test block
 #'   (`test_that()` or `describe()`), and each mutant runs only the blocks that

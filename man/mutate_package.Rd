@@ -51,7 +51,7 @@ all mutants are tested.}
 
 \item{timeout_seconds}{Optional timeout in seconds for each mutant run.
 If \code{NULL}, timeout is derived from baseline runtime with a small minimum
-floor. With the \code{per_test} backend, a mutant that runs only part of the
+floor. With the \code{per_test} backend or tinytest, a mutant that runs only part of the
 suite gets a shorter timeout: a floor covering the fixed cost of a run
 (twice the time a run spends outside tests, at least 20 seconds) plus three
 times its expected test time, from the test durations measured during
@@ -139,7 +139,8 @@ every mutant. Pass \code{FALSE} to disable it (and silence that warning).}
 
 \item{coverage_backend}{How \code{coverage_guided} attributes coverage to tests
 under the \code{testthat} strategy (ignored when \code{coverage_guided = FALSE} and for
-the tinytest strategies, which have a single per-file driver). \code{"per_test"}
+the tinytest strategies, which attribute coverage per test file and also run
+the cheapest covering files first). \code{"per_test"}
 (the default) instruments the package once and runs the suite a single time
 through a reporter that snapshots coverage per top-level test block
 (\code{test_that()} or \code{describe()}), and each mutant runs only the blocks that

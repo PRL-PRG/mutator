@@ -200,6 +200,7 @@ test_that("build_coverage_map_tinytest handles failures and aggregates captured 
                         "test_alpha.R" = list(list(file = "calc.R", first = 2L, last = 2L)),
                         "test-beta.R" = list(list(file = "calc.R", first = 2L, last = 2L))
                     ),
+                    times = list("test_alpha.R" = 0.5, "test-beta.R" = 2),
                     nfail = 0L,
                     err = NA_character_
                 ), out)
@@ -217,6 +218,7 @@ test_that("build_coverage_map_tinytest handles failures and aggregates captured 
     expect_length(recs, 1L)
     expect_equal(sort(recs[[1]]$tests), c("alpha", "beta"))
     expect_false(recs[[1]]$ambiguous)
+    expect_equal(res$durations, c(alpha = 0.5, beta = 2))
 })
 
 test_that("coverage_pattern_regex matches tinytest file names for its tokens", {

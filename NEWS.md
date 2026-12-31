@@ -10,7 +10,9 @@
   Mutants expected to take longest start first.
 - Per-mutant timeouts with `coverage_backend = "per_test"`: a mutant that runs
   only part of the suite times out after a floor plus 3 times its expected test
-  time, instead of the timeout of the whole suite. 
+  time, instead of the timeout of the whole suite.
+- Test case prioritization and per-mutant timeouts also apply to the tinytest
+  strategies, per test file.
 - Coverage-guided selection no longer misses tests that reach a function only
   through other functions defined with it inside `local()`, a list or an
   environment. Their mutants could be reported as survived although the full

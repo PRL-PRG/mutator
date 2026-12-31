@@ -18,7 +18,8 @@ reproducible. Successful fixtures are also rerun with behavior-preserving option
 variants. All fixtures compare the reference with serial execution, isolated
 package copies, fail-fast disabled, and an explicit test strategy. Testthat
 fixtures additionally exercise the three coverage-guided backends, `per_test`
-with derived per-mutant timeouts instead of the fixed one. These comparisons
+with derived per-mutant timeouts instead of the fixed one, and tinytest fixtures
+exercise coverage-guided selection, also with derived timeouts. These comparisons
 require identical generated/tested/killed/survived/hanged counts and mutation
 scores, as well as identical verdicts for every sampled mutant. The invariance
 matrix is capped at 10 mutants per fixture; the full profile still snapshots 50

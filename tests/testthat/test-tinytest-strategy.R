@@ -215,3 +215,76 @@ test_that("coverage-guided selection matches the full suite under tinytest", {
     full$test_results
   )
 })
+
+test_that("both tinytest runners run the second stage only if the first passes", {
+  skip_on_cran()
+  skip_if_not_installed("tinytest")
+  skip_if_not_installed("pkgload")
+  pkg <- make_tinytest_pkg("ttStages")
+  marker <- tempfile("stage2_")
+  on.exit(unlink(c(dirname(pkg), marker), recursive = TRUE), add = TRUE)
+  test_dir <- file.path(pkg, "inst", "tinytest")
+  writeLines("expect_equal(add(1, 2), 4)", file.path(test_dir, "test_broken.R"))
+  writeLines(c(
+    sprintf("file.create(%s)", deparse(marker)),
+    "Sys.sleep(0.3)",
+    "expect_equal(add(1, 2), 3)"
+  ), file.path(test_dir, "test_slow.R"))
+
+  runners <- list(
+    dev = function(...) start_tinytest_tests(
+      pkg, timeout_seconds = 60, cran = FALSE, full_log = FALSE, ...
+    ),
+    installed = function(...) start_tinytest_installed_tests(
+      pkg, timeout_seconds = 60, template_lib = NULL, template_has_libs = FALSE,
+      cran = FALSE, ...
+    )
+  )
+  for (name in names(runners)) {
+    run <- function(first, second) {
+      unlink(marker)
+      run_job_sync(runners[[name]](
+        test_filter = coverage_pattern_regex(first),
+        next_stage = list(test_filter = coverage_pattern_regex(second), files = list())
+      ))
+    }
+    both <- run("add", "slow")
+    expect_true(both$passed, info = name)
+    expect_true(file.exists(marker), info = name)
+    expect_gte(both$test_seconds, 0.3)
+    expect_lt(both$test_seconds, both$elapsed)
+
+    expect_false(run("broken", "slow")$passed, info = name)
+    expect_false(file.exists(marker), info = name)
+    expect_false(run("add", "broken")$passed, info = name)
+  }
+})
+
+test_that("prioritized tinytest runs keep the full-suite verdicts", {
+  skip_on_cran()
+  skip_if_not_installed("tinytest")
+  skip_if_not_installed("covr")
+  skip_if_not_installed("pkgload")
+  # The fast file runs first and kills no mutant of `+`; the slow one does.
+  pkg <- make_tinytest_pkg("ttPrio", test_code = "expect_true(is.numeric(add(1, 2)))")
+  on.exit(unlink(dirname(pkg), recursive = TRUE), add = TRUE)
+  writeLines(c("Sys.sleep(1)", "expect_equal(add(1, 2), 3)"),
+             file.path(pkg, "inst", "tinytest", "test_slow.R"))
+
+  messages <- character()
+  run <- function(guided) {
+    withCallingHandlers(
+      mutate_package(pkg, cores = 1, max_line_deletions = 0, coverage_guided = guided),
+      message = function(m) {
+        messages <<- c(messages, conditionMessage(m))
+        invokeRestart("muffleMessage")
+      }
+    )$test_results
+  }
+  full <- run(FALSE)
+  expect_false(any(grepl("cheapest covering tests first", messages)))
+  guided <- run(TRUE)
+  expect_true(any(grepl("cheapest covering tests first", messages)))
+  expect_true("KILLED" %in% unlist(full))
+  expect_identical(guided[names(full)], full)
+})

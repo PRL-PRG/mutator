@@ -19,8 +19,9 @@
 #   unavailable_message      error shown when an explicit strategy is not available
 #   start(context, pkg_path, timeout_seconds, test_filter, next_stage)
 #                            returns a job (see process-jobs.R), or a
-#                            job_result() if the run cannot start. Only
-#                            testthat uses `next_stage` (see prioritize_tests()).
+#                            job_result() if the run cannot start. All but
+#                            installed-tests run `next_stage`, if any, once the
+#                            first tests pass (see prioritize_tests()).
 #   supports_coverage_guided logical; TRUE if coverage-guided selection works.
 #   needs_install            logical; TRUE if mutants must be installed, which
 #                            drives the install-template build in
@@ -63,13 +64,14 @@ test_framework_registry <- function() {
       detect = function(pkg_dir) dir.exists(file.path(pkg_dir, "inst", "tinytest")),
       available = function(pkg_dir) dir.exists(file.path(pkg_dir, "inst", "tinytest")),
       unavailable_message = "strategy = \"tinytest\" requires an 'inst/tinytest' directory.",
-      start = function(context, pkg_path, timeout_seconds, test_filter, ...) {
+      start = function(context, pkg_path, timeout_seconds, test_filter, next_stage = NULL) {
         start_tinytest_tests(
           pkg_path = pkg_path,
           timeout_seconds = timeout_seconds,
           cran = context$cran,
           full_log = context$full_log,
-          test_filter = test_filter
+          test_filter = test_filter,
+          next_stage = next_stage
         )
       },
       supports_coverage_guided = TRUE,
@@ -92,14 +94,15 @@ test_framework_registry <- function() {
       detect = function(pkg_dir) FALSE,
       available = function(pkg_dir) dir.exists(file.path(pkg_dir, "inst", "tinytest")),
       unavailable_message = "the tinytest-installed strategy requires an 'inst/tinytest' directory.",
-      start = function(context, pkg_path, timeout_seconds, test_filter, ...) {
+      start = function(context, pkg_path, timeout_seconds, test_filter, next_stage = NULL) {
         start_tinytest_installed_tests(
           pkg_path,
           timeout_seconds = timeout_seconds,
           template_lib = context$template_lib,
           template_has_libs = context$template_has_libs,
           cran = context$cran,
-          test_filter = test_filter
+          test_filter = test_filter,
+          next_stage = next_stage
         )
       },
       supports_coverage_guided = TRUE,
