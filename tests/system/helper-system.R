@@ -162,6 +162,14 @@ system_invariance_variants <- function(package) {
       coverage_guided = TRUE,
       coverage_backend = "per_file"
     )
+    # Without an explicit timeout, to also exercise the per-mutant ones.
+    variants$coverage_per_test <- list(
+      max_mutants = invariant_sample,
+      strategy = "testthat",
+      coverage_guided = TRUE,
+      coverage_backend = "per_test",
+      timeout_seconds = NULL
+    )
   }
   variants
 }
