@@ -1,8 +1,8 @@
 {
-  "score": 62.5,
-  "ci": [52.5107184418987, 71.5273918616594],
+  "score": 68.75,
+  "ci": [58.9081200930873, 77.1490453622499],
   "confidence": 0.95,
   "tested": 96,
-  "generated": 8895,
-  "commit": "6466a65c20c96e4a4f7a6bdb5a2198cda3d99ff6"
+  "generated": 8916,
+  "commit": "82bea19c9a601c9da35645cb20a5102787a1be0f"
 }
