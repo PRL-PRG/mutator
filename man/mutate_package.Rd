@@ -27,7 +27,7 @@ mutate_package(
   operators = NULL,
   changes = NULL,
   changes_scope = c("lines", "functions"),
-  session = c("new", "fork")
+  session = c("new", "fork", "reuse")
 )
 }
 \arguments{
@@ -195,13 +195,16 @@ expressions, typically function definitions, that the changes touch
 
 \item{session}{How the \code{testthat} and \code{tinytest} strategies start the R session
 that runs a mutant's tests. \code{"new"} (the default) starts a new R each time.
-\code{"fork"} is faster: each worker keeps an R session with the test framework
-and the package's dependencies loaded, and runs each mutant in a fork of it,
-so a mutant still cannot affect the next one. It is not available on
-Windows, nor for the strategies that install the package. mutator first
-checks that the unmutated package passes its tests in a fork, as some
-dependencies (e.g. those using threads or Java) do not support forking; if it
-does not, or if \code{"fork"} is not available, mutator warns and uses \code{"new"}.}
+The others are faster: each worker keeps an R session with the test framework
+and the package's dependencies loaded. \code{"fork"} runs each mutant in a fork of
+it, so a mutant still cannot affect the next one; it is not available on
+Windows. \code{"reuse"} runs the mutants one after the other in the session itself,
+which it cleans up in between and restarts regularly. It then checks that the
+unmutated package still passes the tests that killed mutants in that session,
+and otherwise runs these mutants again in a new R. mutator warns and uses
+\code{"new"} with the strategies that install the package, or if the unmutated
+package fails its tests in a fork (e.g. because a dependency uses threads or
+Java) or in a session that already ran them.}
 }
 \value{
 An invisible list with four components, and two more, \code{changes}

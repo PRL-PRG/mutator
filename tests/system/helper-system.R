@@ -158,6 +158,15 @@ system_invariance_variants <- function(package) {
     )
   }
 
+  if (native %in% c("testthat", "tinytest")) {
+    variants$reused_session <- list(
+      max_mutants = invariant_sample,
+      strategy = native,
+      coverage_guided = TRUE,
+      session = "reuse"
+    )
+  }
+
   if (is_tinytest) {
     # Without an explicit timeout, to also exercise the per-mutant ones.
     variants$coverage_tinytest <- list(

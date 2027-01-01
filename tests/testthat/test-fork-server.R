@@ -1,11 +1,11 @@
 skip_on_cran()
 skip_on_os("windows")
 
-local_fork_pool <- function(env = parent.frame()) {
+local_pool <- function(env = parent.frame()) {
   pkg_dir <- make_fork_package()
-  pool <- new_fork_pool(pkg_dir, "pkgload")
+  pool <- new_session_pool("fork", pkg_dir, "pkgload")
   do.call(on.exit, list(bquote({
-    close_fork_pool(.(pool))
+    close_session_pool(.(pool))
     unlink(.(dirname(pkg_dir)), recursive = TRUE)
   }), add = TRUE), envir = env)
   pool
@@ -31,12 +31,12 @@ make_fork_package <- function() {
 
 run_forked <- function(pool, body, args = list(), timeout_seconds = 30) {
   run_job_sync(start_dev_tests_job(
-    tempdir(), timeout_seconds, full_log = FALSE, body = body, args = args, fork_pool = pool
+    tempdir(), timeout_seconds, full_log = FALSE, body = body, args = args, session_pool = pool
   ))
 }
 
 test_that("a fork reports passes, failures, errors and crashes", {
-  pool <- local_fork_pool()
+  pool <- local_pool()
   passed <- run_forked(pool, function(n) structure(n, test_seconds = 2), list(n = 0L))
   expect_true(passed$passed)
   expect_identical(passed$test_seconds, 2)
@@ -49,7 +49,7 @@ test_that("a fork reports passes, failures, errors and crashes", {
 })
 
 test_that("a fork leaves nothing behind for the next one", {
-  pool <- local_fork_pool()
+  pool <- local_pool()
   dirty <- run_forked(pool, function() {
     assign("leftover", 1, envir = globalenv())
     options(mutator.leftover = 1)
@@ -69,7 +69,7 @@ test_that("a fork leaves nothing behind for the next one", {
 })
 
 test_that("a hanging fork is killed with its server, and the next one runs", {
-  pool <- local_fork_pool()
+  pool <- local_pool()
   pid_file <- tempfile("pid_")
   on.exit(unlink(pid_file), add = TRUE)
   hang <- run_forked(pool, function(pid_file) {
@@ -85,10 +85,10 @@ test_that("a hanging fork is killed with its server, and the next one runs", {
 })
 
 test_that("the output of a fork goes to the job's log", {
-  pool <- local_fork_pool()
+  pool <- local_pool()
   out_file <- tempfile()
   on.exit(unlink(out_file), add = TRUE)
-  process <- start_fork_process(pool, function() {
+  process <- start_session_process(pool, function() {
     cat("to stdout\n")
     message("to stderr")
     0L
@@ -102,8 +102,8 @@ test_that("session = 'fork' gives the verdicts of new sessions", {
   pkg_dir <- make_fork_package()
   on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
   forks <- 0L
-  start <- start_fork_process
-  testthat::local_mocked_bindings(start_fork_process = function(...) {
+  start <- start_session_process
+  testthat::local_mocked_bindings(start_session_process = function(...) {
     forks <<- forks + 1L
     start(...)
   })
@@ -115,7 +115,7 @@ test_that("session = 'fork' gives the verdicts of new sessions", {
   new <- run("new")
   expect_identical(forks, 0L)
   # Calibration passes in forks, so no separate check is needed.
-  testthat::local_mocked_bindings(fork_session_works = function(...) stop("not needed"))
+  testthat::local_mocked_bindings(session_pool_works = function(...) stop("not needed"))
   forked <- run("fork")
   expect_gt(forks, length(new))
   expect_setequal(unlist(new), c("KILLED", "SURVIVED"))
@@ -123,14 +123,14 @@ test_that("session = 'fork' gives the verdicts of new sessions", {
 })
 
 test_that("mutator starts new sessions when forking is not possible", {
-  expect_null(resolve_fork_pool("new", test_framework("testthat"), "pkg"))
+  expect_null(resolve_session_pool("new", test_framework("testthat"), "pkg"))
   expect_warning(
-    expect_null(resolve_fork_pool("fork", test_framework("tinytest-installed"), "pkg")),
+    expect_null(resolve_session_pool("fork", test_framework("tinytest-installed"), "pkg")),
     "installed package"
   )
   testthat::local_mocked_bindings(fork_supported = function() FALSE)
   expect_warning(
-    expect_null(resolve_fork_pool("fork", test_framework("testthat"), "pkg")),
+    expect_null(resolve_session_pool("fork", test_framework("testthat"), "pkg")),
     "cannot fork"
   )
 })
@@ -139,7 +139,7 @@ test_that("mutator starts new sessions when the package fails in a fork", {
   skip_if_not_installed("pkgload")
   pkg_dir <- make_fork_package()
   on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
-  testthat::local_mocked_bindings(fork_session_works = function(...) FALSE)
+  testthat::local_mocked_bindings(session_pool_works = function(...) FALSE)
   expect_warning(
     result <- suppressMessages(mutate_package(
       pkg_dir, cores = 1, max_line_deletions = 0, coverage_guided = FALSE, session = "fork"

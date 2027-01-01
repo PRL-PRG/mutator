@@ -26,8 +26,8 @@
 #   needs_install            logical; TRUE if mutants must be installed, which
 #                            drives the install-template build in
 #                            prepare_package_test_context().
-#   session_packages         packages a fork server loads first (see fork-server.R);
-#                            NULL if the tests cannot run in a fork.
+#   session_packages         packages the sessions of a pool load first (see
+#                            session-pool.R); NULL if the tests need an install.
 
 test_framework_registry <- function() {
   list(
@@ -47,7 +47,7 @@ test_framework_registry <- function() {
           full_log = context$full_log,
           test_filter = test_filter,
           next_stage = next_stage,
-          fork_pool = context$fork_pool
+          session_pool = context$session_pool
         )
       },
       supports_coverage_guided = TRUE,
@@ -76,7 +76,7 @@ test_framework_registry <- function() {
           full_log = context$full_log,
           test_filter = test_filter,
           next_stage = next_stage,
-          fork_pool = context$fork_pool
+          session_pool = context$session_pool
         )
       },
       supports_coverage_guided = TRUE,

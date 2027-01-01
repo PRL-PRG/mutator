@@ -474,13 +474,16 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
 #'   Wilson confidence interval reported on a sampled mutation score. Default 0.95.
 #' @param session How the `testthat` and `tinytest` strategies start the R session
 #'   that runs a mutant's tests. `"new"` (the default) starts a new R each time.
-#'   `"fork"` is faster: each worker keeps an R session with the test framework
-#'   and the package's dependencies loaded, and runs each mutant in a fork of it,
-#'   so a mutant still cannot affect the next one. It is not available on
-#'   Windows, nor for the strategies that install the package. mutator first
-#'   checks that the unmutated package passes its tests in a fork, as some
-#'   dependencies (e.g. those using threads or Java) do not support forking; if it
-#'   does not, or if `"fork"` is not available, mutator warns and uses `"new"`.
+#'   The others are faster: each worker keeps an R session with the test framework
+#'   and the package's dependencies loaded. `"fork"` runs each mutant in a fork of
+#'   it, so a mutant still cannot affect the next one; it is not available on
+#'   Windows. `"reuse"` runs the mutants one after the other in the session itself,
+#'   which it cleans up in between and restarts regularly. It then checks that the
+#'   unmutated package still passes the tests that killed mutants in that session,
+#'   and otherwise runs these mutants again in a new R. mutator warns and uses
+#'   `"new"` with the strategies that install the package, or if the unmutated
+#'   package fails its tests in a fork (e.g. because a dependency uses threads or
+#'   Java) or in a session that already ran them.
 #' @param max_show Maximum number of surviving mutants to print to the console;
 #'   the remainder are summarised as "... and N more" but always remain in the
 #'   returned `package_mutants`. Use `Inf` to print every survivor. Default 50.
@@ -546,7 +549,7 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
                            target_margin = NULL, confidence = 0.95,
                            max_show = 50L, operators = NULL,
                            changes = NULL, changes_scope = c("lines", "functions"),
-                           session = c("new", "fork")) {
+                           session = c("new", "fork", "reuse")) {
   strategy <- match.arg(strategy)
   session <- match.arg(session)
   changes_scope <- match.arg(changes_scope)
@@ -715,17 +718,12 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
     )
   }
   timeouts <- calibrate()
-  # Calibration already ran the unmutated tests in forks, if it ran. Its parallel
+  # Calibration already ran the unmutated tests in the pool, if it ran. Its parallel
   # runs may also fail for other reasons, hence the check on a single run.
-  if (!is.null(test_context$fork_pool) && length(mutants) > 0L && !timeouts$passed &&
-    !fork_session_works(test_context, pkg_dir, timeouts$timeout)) {
-    warning(
-      "The tests of the unmutated package fail in a forked R session. ",
-      "Starting a new R session for each mutant instead.",
-      call. = FALSE
-    )
-    close_fork_pool(test_context$fork_pool)
-    test_context$fork_pool <- NULL
+  pool <- test_context$session_pool
+  if (pool_active(pool) && length(mutants) > 0L && !timeouts$passed &&
+    !session_pool_works(test_context, pkg_dir, timeouts$timeout)) {
+    abandon_session_pool(pool, unmutated_failure(pool))
     timeouts <- calibrate()
   }
 
@@ -735,7 +733,13 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
     test_context = test_context,
     timeout_seconds = timeouts$timeout,
     workers = workers_to_use,
-    timeout_scale = timeouts$scale
+    timeout_scale = timeouts$scale,
+    copy_package = function(src_file, mutated_file, root) {
+      create_mutant_package_copy(
+        pkg_dir, src_file, mutated_file, root,
+        isolate = isolate, test_strategy = test_strategy
+      )
+    }
   )
   test_run_seconds <- execution$elapsed
 

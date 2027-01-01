@@ -253,7 +253,7 @@ run_mutant_jobs <- function(ids, start_one, workers) {
 
 execute_package_mutants <- function(mutants, test_plan, test_context,
                                     timeout_seconds, workers,
-                                    timeout_scale = NULL) {
+                                    timeout_scale = NULL, copy_package = NULL) {
   started <- Sys.time()
   mutant_ids <- names(mutants)
   if (length(mutants) == 0) {
@@ -262,9 +262,9 @@ execute_package_mutants <- function(mutants, test_plan, test_context,
 
   pkg_dir_list <- lapply(mutants, function(mutant) mutant$pkg)
   names(pkg_dir_list) <- mutant_ids
-  start_one <- function(id) {
+  start_one <- function(id, context = test_context) {
     start_mutant_job(
-      id, pkg_dir_list, test_plan, test_context,
+      id, pkg_dir_list, test_plan, context,
       mutant_timeout(timeout_seconds, timeout_scale, test_plan[[id]]$share)
     )
   }
@@ -296,7 +296,29 @@ execute_package_mutants <- function(mutants, test_plan, test_context,
     if (is.null(cost) || is.na(cost)) 0 else cost
   }, numeric(1))
   run_order <- mutant_ids[order(cost, decreasing = TRUE)]
-  results <- run_mutant_jobs(run_order, start_one, workers)
+  pool <- test_context$session_pool
+  results <- if (pool_active(pool) && identical(pool$mode, "reuse")) {
+    copies <- tempfile("mutator_rerun_")
+    on.exit(unlink(copies, recursive = TRUE, force = TRUE), add = TRUE)
+    src <- mutants[[1L]]$src
+    run_mutants_in_reused_sessions(
+      run_order, start_one,
+      # The first run may have reduced the test files and changed the snapshots.
+      start_new = function(id) {
+        mutant <- mutants[[id]]
+        pkg_dir_list[[id]] <<- copy_package(
+          mutant$src, mutant$mutant_file, file.path(copies, id)
+        )
+        test_context$session_pool <- NULL
+        start_one(id, test_context)
+      },
+      test_plan = test_plan, context = test_context,
+      copy_package = function(root) copy_package(src, src, root),
+      timeout_seconds = timeout_seconds, workers = workers
+    )
+  } else {
+    run_mutant_jobs(run_order, start_one, workers)
+  }
   names(results) <- run_order
   results <- results[mutant_ids]
 

@@ -85,13 +85,13 @@ prepare_package_test_context <- function(pkg_dir, strategy, cran, fail_fast,
     template_lib = template$lib,
     template_pkg_name = template$pkg_name,
     template_has_libs = template$has_libs,
-    fork_pool = resolve_fork_pool(session, framework, pkg_dir)
+    session_pool = resolve_session_pool(session, framework, pkg_dir)
   )
 }
 
 cleanup_package_test_context <- function(context) {
-  if (!is.null(context$fork_pool)) {
-    close_fork_pool(context$fork_pool)
+  if (!is.null(context$session_pool)) {
+    close_session_pool(context$session_pool)
   }
   if (!is.null(context$template_lib)) {
     unlink(context$template_lib, recursive = TRUE, force = TRUE)
@@ -99,16 +99,16 @@ cleanup_package_test_context <- function(context) {
   invisible(NULL)
 }
 
-# `body` runs in a callr subprocess, or in a fork with a `fork_pool`, loads the
-# package and returns the number of failing tests.
+# `body` runs in a callr subprocess, or with a `session_pool` in one of its sessions,
+# loads the package and returns the number of failing tests.
 start_dev_tests_job <- function(pkg_path, timeout_seconds, full_log, body, args,
-                                framework_label = "test", fork_pool = NULL) {
+                                framework_label = "test", session_pool = NULL) {
   out_file <- tempfile("mutator_devtest_out_")
   proc <- tryCatch(
-    if (is.null(fork_pool)) {
+    if (!pool_active(session_pool)) {
       callr::r_bg(body, args = args, stdout = out_file, stderr = "2>&1")
     } else {
-      start_fork_process(fork_pool, body, args, out_file)
+      start_session_process(session_pool, body, args, out_file)
     },
     error = function(e) e
   )
@@ -177,7 +177,7 @@ run_testthat_package_tests <- function(...) {
 # runs after the first stage passes; a failure makes test_dir() throw.
 start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
                                  cran, fail_fast, full_log, test_filter = NULL,
-                                 next_stage = NULL, fork_pool = NULL) {
+                                 next_stage = NULL, session_pool = NULL) {
   effective_args <- harness_args
   if (!is.null(test_filter)) {
     effective_args$filter <- test_filter
@@ -208,6 +208,10 @@ start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
       on.exit(unlink(reporter_file), add = TRUE)
       run_tests <- function(args) {
         reporter <- testthat::ProgressReporter$new(file = reporter_file)
+        # Failing fast, the run stops in the file that fails.
+        on.exit(if (fail_fast && isTRUE(reporter$n_fail > 0L)) {
+          options(mutator.failed_file = reporter$file_name)
+        })
         do.call(testthat::test_dir, c(list("tests/testthat", reporter = reporter), args))
       }
       # A reduced run drops the snapshots of the tests it did not run: keep them
@@ -253,7 +257,7 @@ start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
       next_stage = next_stage
     ),
     framework_label = "testthat",
-    fork_pool = fork_pool
+    session_pool = session_pool
   )
 }
 
@@ -269,7 +273,7 @@ run_tinytest_package_tests <- function(...) {
 
 start_tinytest_tests <- function(pkg_path, timeout_seconds, cran, full_log,
                                  test_filter = NULL, next_stage = NULL,
-                                 fork_pool = NULL) {
+                                 session_pool = NULL) {
   start_dev_tests_job(
     pkg_path = pkg_path,
     timeout_seconds = timeout_seconds,
@@ -297,9 +301,11 @@ start_tinytest_tests <- function(pkg_path, timeout_seconds, cran, full_log,
           at_home = at_home,
           verbose = 0
         )
-        n_failed <- sum(!vapply(results, isTRUE, logical(1)))
+        failed <- !vapply(results, isTRUE, logical(1))
+        n_failed <- sum(failed)
         test_seconds <- test_seconds + attr(results, "duration")
         if (n_failed > 0L) {
+          options(mutator.failed_file = attr(results[[which(failed)[[1L]]]], "file"))
           break
         }
       }
@@ -314,7 +320,7 @@ start_tinytest_tests <- function(pkg_path, timeout_seconds, cran, full_log,
       next_filter = next_stage$test_filter
     ),
     framework_label = "tinytest",
-    fork_pool = fork_pool
+    session_pool = session_pool
   )
 }
 
@@ -324,11 +330,21 @@ start_package_tests <- function(context, pkg_path, timeout_seconds = NA_real_,
   framework$start(context, pkg_path, timeout_seconds, test_filter, next_stage = next_stage)
 }
 
-run_package_tests <- function(context, pkg_path, timeout_seconds = NA_real_,
-                              test_filter = NULL) {
-  as_package_test_result(run_job_sync(
-    start_package_tests(context, pkg_path, timeout_seconds, test_filter)
-  ))
+# If the tests only fail in a session of the pool, do without the pool.
+run_baseline_tests <- function(context, pkg_dir) {
+  run <- function(context) {
+    as_package_test_result(run_job_sync(start_unmutated_tests(context, pkg_dir)))
+  }
+  passed <- run(context)
+  pool <- context$session_pool
+  if (!isTRUE(passed) && pool_active(pool)) {
+    context$session_pool <- NULL
+    passed <- run(context)
+    if (isTRUE(passed)) {
+      abandon_session_pool(pool, unmutated_failure(pool))
+    }
+  }
+  passed
 }
 
 package_has_native_sources <- function(pkg_dir) {
@@ -386,7 +402,7 @@ run_package_baseline <- function(pkg_dir, context, coverage_guided,
       # first so such a package fails loudly here rather than silently mis-verdicting
       # every mutant. (testthat keeps its existing behaviour.)
       if (identical(context$strategy, "tinytest")) {
-        probe <- run_package_tests(context, pkg_dir)
+        probe <- run_baseline_tests(context, pkg_dir)
         if (!isTRUE(probe)) {
           failure <- attr(probe, "failure")
           stop(sprintf(
@@ -415,7 +431,7 @@ run_package_baseline <- function(pkg_dir, context, coverage_guided,
       }
       passed <- TRUE
     } else {
-      passed <- run_package_tests(context, pkg_dir)
+      passed <- run_baseline_tests(context, pkg_dir)
     }
   })
 
@@ -495,7 +511,7 @@ determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
     calibration <- tryCatch(
       run_jobs(
         seq_len(workers),
-        function(i) start_package_tests(test_context, calibration_packages[[i]]),
+        function(i) start_unmutated_tests(test_context, calibration_packages[[i]]),
         workers = workers
       ),
       error = function(e) NULL
