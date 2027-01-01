@@ -30,7 +30,7 @@ mutate_package(
   operators = NULL,
   changes = NULL,
   changes_scope = c("lines", "functions"),
-  session = c("new", "fork")
+  session = c("new", "fork", "reuse")
 )
 ```
 
@@ -266,14 +266,17 @@ mutate_package(
 
   How the `testthat` and `tinytest` strategies start the R session that
   runs a mutant's tests. `"new"` (the default) starts a new R each time.
-  `"fork"` is faster: each worker keeps an R session with the test
-  framework and the package's dependencies loaded, and runs each mutant
-  in a fork of it, so a mutant still cannot affect the next one. It is
-  not available on Windows, nor for the strategies that install the
-  package. mutator first checks that the unmutated package passes its
-  tests in a fork, as some dependencies (e.g. those using threads or
-  Java) do not support forking; if it does not, or if `"fork"` is not
-  available, mutator warns and uses `"new"`.
+  The others are faster: each worker keeps an R session with the test
+  framework and the package's dependencies loaded. `"fork"` runs each
+  mutant in a fork of it, so a mutant still cannot affect the next one;
+  it is not available on Windows. `"reuse"` runs the mutants one after
+  the other in the session itself, which it cleans up in between and
+  restarts regularly. It then checks that the unmutated package still
+  passes the tests that killed mutants in that session, and otherwise
+  runs these mutants again in a new R. mutator warns and uses `"new"`
+  with the strategies that install the package, or if the unmutated
+  package fails its tests in a fork (e.g. because a dependency uses
+  threads or Java) or in a session that already ran them.
 
 ## Value
 
@@ -373,9 +376,9 @@ result <- mutate_package(pkg, cores = 1, max_mutants = 1, timeout_seconds = 10)
 #>   R/add.R:1   '+' -> '-'
 #>     > 1 | add <- function(x, y) x + y
 #> Timing (seconds):
-#>   Baseline run:          1.6
+#>   Baseline run:          1.5
 #>   Mutant generation:     0.0
-#>   Test execution:        1.1
+#>   Test execution:        1.0
 #>   Equivalence detection: 0.0
 #> 
 #> Mutation Testing Summary:

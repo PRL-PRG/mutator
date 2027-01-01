@@ -20,6 +20,10 @@
   to run each mutant in a fork of an R session that has already loaded
   the package’s dependencies, instead of starting a new R each time. Not
   available on Windows.
+- `session = "reuse"` instead runs the mutants one after the other in
+  such a session, on any platform. mutator cleans it up between mutants,
+  restarts it regularly, and runs mutants again in a new R if earlier
+  ones may have affected them.
 - Coverage-guided selection no longer misses tests that reach a function
   only through other functions defined with it inside
   [`local()`](https://rdrr.io/r/base/eval.html), a list or an

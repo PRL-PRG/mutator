@@ -225,22 +225,40 @@ to every mutant.</p>
 </h2>
 <p>With coverage guidance, most mutants run only a few tests, and
 starting R and loading packages can take longer than the tests
-themselves. On Linux and macOS, <code>session = "fork"</code> avoids
-most of that cost:</p>
+themselves. Two values of <code>session</code> avoid most of that cost.
+Each worker then keeps an R session that has loaded the test framework
+and the package’s dependencies:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, session <span class="op">=</span> <span class="st">"fork"</span><span class="op">)</span></span></code></pre></div>
-<p>Each worker then keeps an R session, the <em>fork server</em>, that
-has loaded the test framework and the package’s dependencies. For each
-mutant, the server forks: the fork loads the mutant with
-<code>load_all()</code>, runs its tests and exits, which discards
-everything they changed. The server itself never loads the package nor
-runs a test.</p>
-<p>Some dependencies do not support forking, typically those that start
-threads or a Java virtual machine when they are loaded. mutator first
-runs the tests of the unmutated package in a fork, and goes back to
-starting a new R for each mutant, with a warning, if they fail. It does
-the same on Windows, where R cannot fork, and with the strategies that
-install the package.</p>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, session <span class="op">=</span> <span class="st">"fork"</span><span class="op">)</span>  <span class="co"># Linux and macOS</span></span>
+<span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, session <span class="op">=</span> <span class="st">"reuse"</span><span class="op">)</span> <span class="co"># also Windows</span></span></code></pre></div>
+<p>With <code>"fork"</code>, the session forks for each mutant: the fork
+loads the mutant with <code>load_all()</code>, runs its tests and exits,
+which discards everything they changed. The session itself never loads
+the package nor runs a test.</p>
+<p>With <code>"reuse"</code>, the mutants run one after the other in the
+session itself. After each of them, mutator unloads the package and
+restores the options, environment variables, global variables, search
+path, connections, temporary files, etc. This cannot undo everything,
+e.g. what tests change inside another package, so mutator also:</p>
+<ul>
+<li>restarts a session after 20 mutants;</li>
+<li>before a session stops, runs the test files that killed its mutants
+on the unmutated package (a <em>canary</em> run). If they fail, these
+mutants run again, each in a new R. Mutants that timed out or crashed a
+reused session also run again;</li>
+<li>goes back to new sessions, with a warning, if two canary runs
+fail.</li>
+</ul>
+<p>Prefer <code>"fork"</code> where it is available: its mutants are
+isolated from each other.</p>
+<p>Some packages support neither. Forks can fail with dependencies that
+start threads or a Java virtual machine when they are loaded, and some
+test suites fail when they run twice in the same session. mutator checks
+this with the unmutated package, if possible as part of the baseline and
+timeout calibration runs, and starts a new R for each mutant, with a
+warning, if its tests fail. It does the same for <code>"fork"</code> on
+Windows, where R cannot fork, and for the strategies that install the
+package.</p>
 </div>
 <div class="section level2">
 <h2 id="cran-mode-test-selection">CRAN mode (test selection)<a class="anchor" aria-label="anchor" href="#cran-mode-test-selection"></a>

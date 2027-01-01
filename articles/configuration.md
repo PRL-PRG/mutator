@@ -180,26 +180,45 @@ and `timeout_seconds` applies to every mutant.
 ## Reusing a loaded R session
 
 With coverage guidance, most mutants run only a few tests, and starting
-R and loading packages can take longer than the tests themselves. On
-Linux and macOS, `session = "fork"` avoids most of that cost:
+R and loading packages can take longer than the tests themselves. Two
+values of `session` avoid most of that cost. Each worker then keeps an R
+session that has loaded the test framework and the package’s
+dependencies:
 
 ``` r
 
-mutate_package("path/to/pkg", session = "fork")
+mutate_package("path/to/pkg", session = "fork")  # Linux and macOS
+mutate_package("path/to/pkg", session = "reuse") # also Windows
 ```
 
-Each worker then keeps an R session, the *fork server*, that has loaded
-the test framework and the package’s dependencies. For each mutant, the
-server forks: the fork loads the mutant with `load_all()`, runs its
-tests and exits, which discards everything they changed. The server
-itself never loads the package nor runs a test.
+With `"fork"`, the session forks for each mutant: the fork loads the
+mutant with `load_all()`, runs its tests and exits, which discards
+everything they changed. The session itself never loads the package nor
+runs a test.
 
-Some dependencies do not support forking, typically those that start
-threads or a Java virtual machine when they are loaded. mutator first
-runs the tests of the unmutated package in a fork, and goes back to
-starting a new R for each mutant, with a warning, if they fail. It does
-the same on Windows, where R cannot fork, and with the strategies that
-install the package.
+With `"reuse"`, the mutants run one after the other in the session
+itself. After each of them, mutator unloads the package and restores the
+options, environment variables, global variables, search path,
+connections, temporary files, etc. This cannot undo everything,
+e.g. what tests change inside another package, so mutator also:
+
+- restarts a session after 20 mutants;
+- before a session stops, runs the test files that killed its mutants on
+  the unmutated package (a *canary* run). If they fail, these mutants
+  run again, each in a new R. Mutants that timed out or crashed a reused
+  session also run again;
+- goes back to new sessions, with a warning, if two canary runs fail.
+
+Prefer `"fork"` where it is available: its mutants are isolated from
+each other.
+
+Some packages support neither. Forks can fail with dependencies that
+start threads or a Java virtual machine when they are loaded, and some
+test suites fail when they run twice in the same session. mutator checks
+this with the unmutated package, if possible as part of the baseline and
+timeout calibration runs, and starts a new R for each mutant, with a
+warning, if its tests fail. It does the same for `"fork"` on Windows,
+where R cannot fork, and for the strategies that install the package.
 
 ## CRAN mode (test selection)
 
