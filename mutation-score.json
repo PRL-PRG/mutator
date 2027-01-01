@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "label": "mutator",
-  "message": "57.3% -10.0/+9.4% (95% CI)",
-  "color": "orange"
+  "message": "60.4% -10.0/+9.2% (95% CI)",
+  "color": "yellow"
 }
