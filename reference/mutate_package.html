@@ -71,7 +71,7 @@ tests against each mutant in parallel, and summarizes mutation outcomes.</p>
 <span>  operators <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  changes <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  changes_scope <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"lines"</span>, <span class="st">"functions"</span><span class="op">)</span>,</span>
-<span>  session <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"new"</span>, <span class="st">"fork"</span>, <span class="st">"reuse"</span><span class="op">)</span></span>
+<span>  session <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"new"</span>, <span class="st">"auto"</span>, <span class="st">"fork"</span>, <span class="st">"reuse"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -297,7 +297,10 @@ unmutated package still passes the tests that killed mutants in that session,
 and otherwise runs these mutants again in a new R. mutator warns and uses
 <code>"new"</code> with the strategies that install the package, or if the unmutated
 package fails its tests in a fork (e.g. because a dependency uses threads or
-Java) or in a session that already ran them.</p></dd>
+Java) or in a session that already ran them. <code>"auto"</code> chooses, without a
+warning, between <code>"fork"</code> and <code>"new"</code> on Linux and macOS, and between <code>"reuse"</code>
+and <code>"new"</code> on Windows: it only reuses sessions if this should save more time
+than its checks take, given the time to start R and to run the tests.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -379,9 +382,9 @@ package through the slower installed-tests path for comparison).</p>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   <span style="color: #00BBBB; font-weight: bold;">R/add.R:1</span>   '+' -&gt; '-'</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>     &gt; <span style="color: #555555;">1</span> | <span style="color: #BB0000;">add &lt;- function(x, y) x + y</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Timing (seconds):</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   Baseline run:          1.3</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   Baseline run:          1.5</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Mutant generation:     0.0</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   Test execution:        0.8</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   Test execution:        1.0</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   Equivalence detection: 0.0</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Mutation Testing Summary:</span>

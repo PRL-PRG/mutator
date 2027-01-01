@@ -30,7 +30,7 @@ mutate_package(
   operators = NULL,
   changes = NULL,
   changes_scope = c("lines", "functions"),
-  session = c("new", "fork", "reuse")
+  session = c("new", "auto", "fork", "reuse")
 )
 ```
 
@@ -276,7 +276,11 @@ mutate_package(
   runs these mutants again in a new R. mutator warns and uses `"new"`
   with the strategies that install the package, or if the unmutated
   package fails its tests in a fork (e.g. because a dependency uses
-  threads or Java) or in a session that already ran them.
+  threads or Java) or in a session that already ran them. `"auto"`
+  chooses, without a warning, between `"fork"` and `"new"` on Linux and
+  macOS, and between `"reuse"` and `"new"` on Windows: it only reuses
+  sessions if this should save more time than its checks take, given the
+  time to start R and to run the tests.
 
 ## Value
 
@@ -376,9 +380,9 @@ result <- mutate_package(pkg, cores = 1, max_mutants = 1, timeout_seconds = 10)
 #>   R/add.R:1   '+' -> '-'
 #>     > 1 | add <- function(x, y) x + y
 #> Timing (seconds):
-#>   Baseline run:          1.3
+#>   Baseline run:          1.5
 #>   Mutant generation:     0.0
-#>   Test execution:        0.8
+#>   Test execution:        1.0
 #>   Equivalence detection: 0.0
 #> 
 #> Mutation Testing Summary:
