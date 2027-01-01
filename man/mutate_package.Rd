@@ -27,7 +27,7 @@ mutate_package(
   operators = NULL,
   changes = NULL,
   changes_scope = c("lines", "functions"),
-  session = c("new", "fork", "reuse")
+  session = c("new", "auto", "fork", "reuse")
 )
 }
 \arguments{
@@ -204,7 +204,10 @@ unmutated package still passes the tests that killed mutants in that session,
 and otherwise runs these mutants again in a new R. mutator warns and uses
 \code{"new"} with the strategies that install the package, or if the unmutated
 package fails its tests in a fork (e.g. because a dependency uses threads or
-Java) or in a session that already ran them.}
+Java) or in a session that already ran them. \code{"auto"} chooses, without a
+warning, between \code{"fork"} and \code{"new"} on Linux and macOS, and between \code{"reuse"}
+and \code{"new"} on Windows: it only reuses sessions if this should save more time
+than its checks take, given the time to start R and to run the tests.}
 }
 \value{
 An invisible list with four components, and two more, \code{changes}

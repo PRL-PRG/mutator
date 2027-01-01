@@ -483,7 +483,10 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
 #'   and otherwise runs these mutants again in a new R. mutator warns and uses
 #'   `"new"` with the strategies that install the package, or if the unmutated
 #'   package fails its tests in a fork (e.g. because a dependency uses threads or
-#'   Java) or in a session that already ran them.
+#'   Java) or in a session that already ran them. `"auto"` chooses, without a
+#'   warning, between `"fork"` and `"new"` on Linux and macOS, and between `"reuse"`
+#'   and `"new"` on Windows: it only reuses sessions if this should save more time
+#'   than its checks take, given the time to start R and to run the tests.
 #' @param max_show Maximum number of surviving mutants to print to the console;
 #'   the remainder are summarised as "... and N more" but always remain in the
 #'   returned `package_mutants`. Use `Inf` to print every survivor. Default 50.
@@ -549,7 +552,7 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
                            target_margin = NULL, confidence = 0.95,
                            max_show = 50L, operators = NULL,
                            changes = NULL, changes_scope = c("lines", "functions"),
-                           session = c("new", "fork", "reuse")) {
+                           session = c("new", "auto", "fork", "reuse")) {
   strategy <- match.arg(strategy)
   session <- match.arg(session)
   changes_scope <- match.arg(changes_scope)
@@ -722,6 +725,13 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
   # Calibration already ran the unmutated tests in the pool, if it ran. Its parallel
   # runs may also fail for other reasons, hence the check on a single run.
   pool <- test_context$session_pool
+  if (pool_active(pool) && pool$auto && length(mutants) > 0L) {
+    suite_seconds <- timeouts$scale$contended
+    choose_session(
+      pool, names(mutants), mutant_test_plan,
+      if (is.null(suite_seconds)) baseline_elapsed_seconds else suite_seconds
+    )
+  }
   if (pool_active(pool) && length(mutants) > 0L && !timeouts$passed) {
     if (!session_pool_works(test_context, pkg_dir, timeouts$timeout)) {
       abandon_session_pool(pool, unmutated_failure(pool))
@@ -730,6 +740,13 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
       # With "reuse", the second pass checks this.
       pool$swap <- session_pool_works(test_context, pkg_dir, timeouts$timeout, on_base = TRUE)
     }
+  }
+  if (pool_active(pool) && pool$auto && length(mutants) > 0L) {
+    message(if (identical(pool$mode, "fork")) {
+      "Running each mutant in a fork of a loaded R session."
+    } else {
+      "Running the mutants in reused R sessions, which should save time."
+    })
   }
 
   execution <- execute_package_mutants(

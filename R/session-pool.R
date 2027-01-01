@@ -25,6 +25,10 @@ new_session_pool <- function(mode, pkg_dir, packages, swap = TRUE) {
   pool$swap <- swap
   pool$idle <- list()
   pool$closed <- FALSE
+  # With session = "auto", changing the mode is not worth a warning.
+  pool$auto <- FALSE
+  # Seconds to start a session, load the dependencies and clean up, per session.
+  pool$timings <- list()
   # Mutants to run again in a new R, and how many canary runs failed.
   pool$doubtful <- character()
   pool$failed_canaries <- 0L
@@ -45,17 +49,20 @@ close_session_pool <- function(pool) {
 }
 
 abandon_session_pool <- function(pool, reason) {
-  warning(reason, " Starting a new R session for each mutant instead.", call. = FALSE)
+  text <- paste(reason, "Starting a new R session for each mutant instead.")
+  if (pool$auto) message(text) else warning(text, call. = FALSE)
   close_session_pool(pool)
 }
 
 start_session <- function() {
   session <- new.env(parent = emptyenv())
+  started <- as.numeric(Sys.time())
   # The environment of callr::r(): among others, tests must not open a browser.
   session$r <- callr::r_session$new(
     callr::r_session_options(env = c(callr::rcmd_safe_env(), R_TESTS = "")),
     wait = TRUE
   )
+  session$start_seconds <- as.numeric(Sys.time()) - started
   session$ready <- FALSE
   session$passes <- 0L
   session$mutants <- 0L
@@ -68,6 +75,7 @@ start_session <- function() {
 # initial state: tests do not see it among the global variables.
 prepare_session <- function(pkg_dir, packages, helpers, load_base, not_cran) {
   # nocov start
+  started <- as.numeric(Sys.time())
   imports <- lapply(c("Depends", "Imports"), function(field) {
     deps <- pkgload::pkg_desc(pkg_dir)$get_field(field, default = "")
     pkgload::parse_deps(deps)$name
@@ -77,6 +85,7 @@ prepare_session <- function(pkg_dir, packages, helpers, load_base, not_cran) {
     try(loadNamespace(package), silent = TRUE)
   }
   h <- list2env(helpers, parent = globalenv())
+  h$load_seconds <- as.numeric(Sys.time()) - started
   h$pkg_dir <- pkg_dir
   h$package <- pkgload::pkg_name(pkg_dir)
   assign("mutator", h, envir = as.environment("tools:callr"))
@@ -163,7 +172,10 @@ run_in_session <- function(body, args, out_file, swap = NULL, prepare = NULL) {
   result$failed_file <- getOption("mutator.failed_file")
   result$on_base <- on_base
   result$no_base <- h$no_base
+  started <- as.numeric(Sys.time())
   h$restore_base_package(h, on_base)
+  result$load_seconds <- h$load_seconds
+  result$clean_seconds <- as.numeric(Sys.time()) - started
   result
   # nocov end
 }
@@ -215,6 +227,12 @@ start_session_process <- function(pool, body, args, out_file, swap = NULL) {
           message$result
         } else {
           list(error = conditionMessage(message$error))
+        }
+        if (!is.null(result$clean_seconds)) {
+          pool$timings <- c(pool$timings, list(c(
+            start = session$start_seconds, load = result$load_seconds,
+            clean = result$clean_seconds
+          )))
         }
         if (isTRUE(result$no_base)) {
           pool$swap <- FALSE
@@ -284,6 +302,13 @@ resolve_session_pool <- function(session, framework, pkg_dir, isolate = FALSE) {
   if (identical(session, "new")) {
     return(NULL)
   }
+  auto <- identical(session, "auto")
+  if (auto) {
+    if (is.null(framework$session_packages)) {
+      return(NULL)
+    }
+    session <- if (fork_supported()) "fork" else "reuse"
+  }
   reason <- if (identical(session, "fork") && !fork_supported()) {
     "R cannot fork on this platform"
   } else if (is.null(framework$session_packages)) {
@@ -297,5 +322,49 @@ resolve_session_pool <- function(session, framework, pkg_dir, isolate = FALSE) {
     return(NULL)
   }
   # Loaded from `pkg_dir`, the package would give all mutants the same system.file().
-  new_session_pool(session, pkg_dir, framework$session_packages, swap = !isolate)
+  pool <- new_session_pool(session, pkg_dir, framework$session_packages, swap = !isolate)
+  pool$auto <- auto
+  pool
+}
+
+# In a few packages, checking the kills of a session took about a fifth of the test
+# time of its mutants.
+canary_share <- 0.2
+
+# Whether session = "reuse" is expected to save time. Each mutant saves the time to
+# start R and load the dependencies, but the unmutated suite has to pass twice in a
+# session, and canary runs repeat some tests.
+reuse_saves_time <- function(pool, mutant_ids, test_plan, suite_seconds) {
+  if (length(pool$timings) == 0L) {
+    # No calibration: measure a run that does nothing.
+    process <- start_session_process(pool, function() NULL, list(), tempfile())
+    while (process$is_alive()) Sys.sleep(0.05)
+  }
+  if (length(pool$timings) == 0L) {
+    return(FALSE)
+  }
+  saved <- stats::median(vapply(pool$timings, function(t) {
+    t[["start"]] + t[["load"]] - t[["clean"]]
+  }, numeric(1)))
+  test_seconds <- unlist(lapply(mutant_ids, function(id) {
+    plan <- test_plan[[id]]
+    if (identical(plan$action, "survived")) {
+      return(NULL)
+    }
+    min(plan$cost, suite_seconds, na.rm = TRUE)
+  }))
+  passes <- max(0L, vapply(pool$idle, function(session) session$passes, integer(1)))
+  checks <- max(0, 2 - passes) * suite_seconds + canary_share * sum(test_seconds)
+  length(test_seconds) * saved > checks
+}
+
+# For session = "auto", after calibration: close the pool if it would not save time.
+choose_session <- function(pool, mutant_ids, test_plan, suite_seconds) {
+  if (identical(pool$mode, "reuse") &&
+    !reuse_saves_time(pool, mutant_ids, test_plan, suite_seconds)) {
+    close_session_pool(pool)
+    message(
+      "Starting a new R session for each mutant: reusing sessions would not save time."
+    )
+  }
 }
