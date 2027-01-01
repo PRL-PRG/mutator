@@ -226,13 +226,15 @@ to every mutant.</p>
 <p>With coverage guidance, most mutants run only a few tests, and
 starting R and loading packages can take longer than the tests
 themselves. Two values of <code>session</code>, <code>"fork"</code> and
-<code>"reuse"</code>, avoid most of that cost, and <code>"auto"</code>
-chooses for you. Each worker then keeps an R session that has loaded the
-test framework and the package’s dependencies:</p>
+<code>"reuse"</code>, avoid most of that cost: each worker keeps an R
+session that has loaded the test framework and the package’s
+dependencies. The default, <code>"auto"</code>, chooses for you, and
+<code>"new"</code> always starts a new R for each mutant:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, session <span class="op">=</span> <span class="st">"fork"</span><span class="op">)</span>  <span class="co"># Linux and macOS</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span><span class="op">)</span>                    <span class="co"># "auto": chosen for you</span></span>
+<span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, session <span class="op">=</span> <span class="st">"fork"</span><span class="op">)</span>  <span class="co"># Linux and macOS</span></span>
 <span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, session <span class="op">=</span> <span class="st">"reuse"</span><span class="op">)</span> <span class="co"># also Windows</span></span>
-<span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, session <span class="op">=</span> <span class="st">"auto"</span><span class="op">)</span>  <span class="co"># the best one for the platform</span></span></code></pre></div>
+<span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, session <span class="op">=</span> <span class="st">"new"</span><span class="op">)</span>   <span class="co"># a new R for each mutant</span></span></code></pre></div>
 <p>With <code>"fork"</code>, the session forks for each mutant: the fork
 loads the mutant, runs its tests and exits, which discards everything
 they changed. The session itself never runs a test.</p>

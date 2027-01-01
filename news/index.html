@@ -48,7 +48,7 @@
 <li>
 <code>session = "reuse"</code> instead runs the mutants one after the other in such a session, on any platform. mutator cleans it up between mutants, restarts it regularly, and runs mutants again in a new R if earlier ones may have affected them.</li>
 <li>
-<code>session = "auto"</code> chooses for you: <code>"fork"</code> on Linux and macOS, and <code>"reuse"</code> on Windows if it should save time; <code>"new"</code> otherwise.</li>
+<code>session = "auto"</code>, the default, chooses for you: <code>"fork"</code> on Linux and macOS, and <code>"reuse"</code> on Windows if it should save time; <code>"new"</code> otherwise.</li>
 <li>With <code>session = "fork"</code> or <code>"reuse"</code>, the session keeps the package loaded. A mutant that changes one function is not loaded with <code>load_all()</code> if nothing calls that function while the package loads: only the function is replaced. With <code>"fork"</code>, this also applies to S4 methods and to other definitions, such as R6 classes, which are evaluated again together with what is computed from them.</li>
 <li>Coverage-guided selection no longer misses tests that reach a function only through other functions defined with it inside <code><a href="https://rdrr.io/r/base/eval.html" class="external-link">local()</a></code>, a list or an environment. Their mutants could be reported as survived although the full suite kills them, with any <code>coverage_backend</code>. With covr older than 4.1.0, which cannot follow these calls, the mutants of such functions run the full suite.</li>
 <li>The derived mutant timeout is now at least 20 seconds instead of 5: with a very fast test suite, a mutant that was only slow to fail was reported as <code>HANG</code>.</li>

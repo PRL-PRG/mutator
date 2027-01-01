@@ -30,7 +30,7 @@ mutate_package(
   operators = NULL,
   changes = NULL,
   changes_scope = c("lines", "functions"),
-  session = c("new", "auto", "fork", "reuse")
+  session = c("auto", "new", "fork", "reuse")
 )
 ```
 
@@ -265,8 +265,8 @@ mutate_package(
 - session:
 
   How the `testthat` and `tinytest` strategies start the R session that
-  runs a mutant's tests. `"new"` (the default) starts a new R each time.
-  The others are faster: each worker keeps an R session with the test
+  runs a mutant's tests. `"new"` starts a new R each time. `"fork"` and
+  `"reuse"` are faster: each worker keeps an R session with the test
   framework and the package's dependencies loaded. `"fork"` runs each
   mutant in a fork of it, so a mutant still cannot affect the next one;
   it is not available on Windows. `"reuse"` runs the mutants one after
@@ -276,11 +276,11 @@ mutate_package(
   runs these mutants again in a new R. mutator warns and uses `"new"`
   with the strategies that install the package, or if the unmutated
   package fails its tests in a fork (e.g. because a dependency uses
-  threads or Java) or in a session that already ran them. `"auto"`
-  chooses, without a warning, between `"fork"` and `"new"` on Linux and
-  macOS, and between `"reuse"` and `"new"` on Windows: it only reuses
-  sessions if this should save more time than its checks take, given the
-  time to start R and to run the tests.
+  threads or Java) or in a session that already ran them. `"auto"` (the
+  default) chooses, without a warning, between `"fork"` and `"new"` on
+  Linux and macOS, and between `"reuse"` and `"new"` on Windows: it only
+  reuses sessions if this should save more time than its checks take,
+  given the time to start R and to run the tests.
 
 ## Value
 
@@ -374,15 +374,16 @@ writeLines(
 result <- mutate_package(pkg, cores = 1, max_mutants = 1, timeout_seconds = 10)
 #> Generated 1 AST-based mutants for add.R
 #> Generated 1 mutants from 1 source files.
+#> Running each mutant in a fork of a loaded R session.
 #> Running the test suites of 1 mutant...
 #> 
 #> Surviving mutants (1):
 #>   R/add.R:1   '+' -> '-'
 #>     > 1 | add <- function(x, y) x + y
 #> Timing (seconds):
-#>   Baseline run:          1.3
+#>   Baseline run:          1.2
 #>   Mutant generation:     0.0
-#>   Test execution:        0.7
+#>   Test execution:        0.3
 #>   Equivalence detection: 0.0
 #> 
 #> Mutation Testing Summary:
