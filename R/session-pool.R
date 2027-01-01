@@ -4,21 +4,25 @@
 # the dependencies of the package, and runs one mutant at a time:
 #
 # - "fork": a mutant runs in a fork of the session, which exits with everything the
-#   mutant changed. The session itself never loads the package nor runs its tests.
+#   mutant changed. The session itself never runs the tests.
 #   Forks share its temporary directory, which is emptied in between.
 # - "reuse": a mutant runs in the session itself, which restore_session() then
 #   cleans up. See reused-sessions.R for how its verdicts are checked.
+#
+# If `swap` is TRUE, the session also keeps the unmutated package loaded, see
+# function-swap.R.
 
 fork_supported <- function() .Platform$OS.type == "unix"
 
 # The sessions are environments: `r`, the callr session; `ready`, whether it has
 # loaded the dependencies; `passes`, how often it passed the unmutated test suite;
 # `mutants`, how many it ran; `killed` and `filters`, see reused-sessions.R.
-new_session_pool <- function(mode, pkg_dir, packages) {
+new_session_pool <- function(mode, pkg_dir, packages, swap = TRUE) {
   pool <- new.env(parent = emptyenv())
   pool$mode <- mode
   pool$pkg_dir <- pkg_dir
   pool$packages <- packages
+  pool$swap <- swap
   pool$idle <- list()
   pool$closed <- FALSE
   # Mutants to run again in a new R, and how many canary runs failed.
@@ -62,7 +66,7 @@ start_session <- function() {
 
 # Runs in the session, before its first mutant. callr's own environment keeps the
 # initial state: tests do not see it among the global variables.
-prepare_session <- function(pkg_dir, packages, helpers) {
+prepare_session <- function(pkg_dir, packages, helpers, load_base, not_cran) {
   # nocov start
   imports <- lapply(c("Depends", "Imports"), function(field) {
     deps <- pkgload::pkg_desc(pkg_dir)$get_field(field, default = "")
@@ -72,17 +76,21 @@ prepare_session <- function(pkg_dir, packages, helpers) {
     # If one cannot be loaded, load_all() reports it for each mutant.
     try(loadNamespace(package), silent = TRUE)
   }
-  if (!is.null(helpers)) {
-    helpers$package <- pkgload::pkg_name(pkg_dir)
-    helpers$state <- helpers$session_state()
-    assign("mutator", helpers, envir = as.environment("tools:callr"))
+  h <- list2env(helpers, parent = globalenv())
+  h$pkg_dir <- pkg_dir
+  h$package <- pkgload::pkg_name(pkg_dir)
+  assign("mutator", h, envir = as.environment("tools:callr"))
+  if (h$reuse) {
+    h$state <- h$session_state()
+  } else if (load_base) {
+    h$load_base_package(h, not_cran)
   }
   NULL
   # nocov end
 }
 
 # Runs in the session.
-run_in_fork <- function(body, args, out_file, prepare = NULL) {
+run_in_fork <- function(body, args, out_file, swap = NULL, prepare = NULL) {
   # nocov start
   if (!is.null(prepare)) {
     do.call(prepare$run, prepare$args)
@@ -91,6 +99,7 @@ run_in_fork <- function(body, args, out_file, prepare = NULL) {
     list.files(tempdir(), all.files = TRUE, full.names = TRUE, no.. = TRUE)
   }
   before <- temp_files()
+  h <- get("mutator", envir = as.environment("tools:callr"))
   # parallel does not have these functions on Windows, which R CMD check reports.
   fork <- getExportedValue("parallel", "mcparallel")
   collect <- getExportedValue("parallel", "mccollect")
@@ -98,10 +107,16 @@ run_in_fork <- function(body, args, out_file, prepare = NULL) {
     out <- processx::conn_create_file(out_file, write = TRUE)
     processx::conn_set_stdout(out, drop = FALSE)
     processx::conn_set_stderr(out)
+    if (!is.null(swap)) {
+      args$preloaded <- tryCatch(
+        h$use_base_package(h, swap, args$not_cran), error = function(e) FALSE
+      )
+    }
     result <- tryCatch(
       list(value = do.call(body, args)),
       error = function(e) list(error = conditionMessage(e))
     )
+    result$on_base <- isTRUE(args$preloaded)
     # A fork exits without running finalizers, which stop leftover processes.
     gc()
     result
@@ -117,7 +132,7 @@ run_in_fork <- function(body, args, out_file, prepare = NULL) {
 }
 
 # Runs in the session.
-run_in_session <- function(body, args, out_file, prepare = NULL) {
+run_in_session <- function(body, args, out_file, swap = NULL, prepare = NULL) {
   # nocov start
   if (!is.null(prepare)) {
     do.call(prepare$run, prepare$args)
@@ -130,22 +145,30 @@ run_in_session <- function(body, args, out_file, prepare = NULL) {
     processx::conn_set_stderr(old_err)
     close(out)
   })
+  h <- get("mutator", envir = as.environment("tools:callr"))
+  on_base <- tryCatch(
+    h$use_base_package(h, swap, args$not_cran), error = function(e) FALSE
+  )
+  if (on_base) {
+    args$preloaded <- TRUE
+  }
   result <- tryCatch(
     list(value = do.call(body, args)),
     error = function(e) list(error = conditionMessage(e))
   )
   # Set by the test runners. The cleanup removes it.
   result$failed_file <- getOption("mutator.failed_file")
-  helpers <- get("mutator", envir = as.environment("tools:callr"))
-  helpers$restore_session(helpers$state, helpers$package)
+  result$on_base <- on_base
+  result$no_base <- h$no_base
+  h$restore_base_package(h, on_base)
   result
   # nocov end
 }
 
 # Run `body(args)` in a session of the pool. Returns an object with the methods of
 # a callr process that jobs use, so a job does not need to know how its process
-# started.
-start_session_process <- function(pool, body, args, out_file) {
+# started. With a `swap`, `body` gets `preloaded = TRUE` if the package is loaded.
+start_session_process <- function(pool, body, args, out_file, swap = NULL) {
   if (length(pool$idle) > 0L) {
     session <- pool$idle[[1L]]
     pool$idle <- pool$idle[-1L]
@@ -155,17 +178,22 @@ start_session_process <- function(pool, body, args, out_file) {
   in_session <- function(f) `environment<-`(f, globalenv())
   reuse <- identical(pool$mode, "reuse")
   prepare <- if (!session$ready) {
-    helpers <- if (reuse) {
-      list(
-        session_state = in_session(session_state),
-        restore_session = in_session(restore_session)
-      )
-    }
-    list(run = in_session(prepare_session), args = list(pool$pkg_dir, pool$packages, helpers))
+    helpers <- lapply(list(
+      session_state = session_state, restore_session = restore_session,
+      load_base_package = load_base_package, has_mutable_state = has_mutable_state,
+      use_base_package = use_base_package, restore_base_package = restore_base_package
+    ), in_session)
+    list(run = in_session(prepare_session), args = list(
+      pool$pkg_dir, pool$packages, c(helpers, reuse = reuse),
+      load_base = pool$swap && !is.null(args$not_cran), not_cran = args$not_cran
+    ))
   }
   session$r$call(
     in_session(if (reuse) run_in_session else run_in_fork),
-    list(body = in_session(body), args = args, out_file = out_file, prepare = prepare)
+    list(
+      body = in_session(body), args = args, out_file = out_file,
+      swap = if (pool$swap) swap, prepare = prepare
+    )
   )
   session$ready <- TRUE
 
@@ -182,6 +210,9 @@ start_session_process <- function(pool, body, args, out_file) {
           message$result
         } else {
           list(error = conditionMessage(message$error))
+        }
+        if (isTRUE(result$no_base)) {
+          pool$swap <- FALSE
         }
         if (pool$closed) {
           session$r$kill_tree()
@@ -200,6 +231,8 @@ start_session_process <- function(pool, body, args, out_file) {
       result$value
     },
     failed_file = function() result$failed_file,
+    # Whether it ran on the package that the session keeps loaded.
+    on_base = function() isTRUE(result$on_base),
     # The session is running the mutant, or waiting for its fork: it cannot be kept.
     kill_tree = function() session$r$kill_tree(),
     poll_target = function() session$r$get_poll_connection()
@@ -207,7 +240,10 @@ start_session_process <- function(pool, body, args, out_file) {
 }
 
 # The whole suite of the unmutated package, recording that its session passed it.
-start_unmutated_tests <- function(context, pkg_path, timeout_seconds = NA_real_) {
+# `on_base`: use the package that the session keeps loaded, if it does.
+start_unmutated_tests <- function(context, pkg_path, timeout_seconds = NA_real_,
+                                  on_base = FALSE) {
+  context["swap"] <- list(if (on_base) list())
   job <- start_package_tests(context, pkg_path, timeout_seconds)
   if (is_job(job) && is.list(job$proc)) {
     finish <- job$on_exit
@@ -223,9 +259,9 @@ start_unmutated_tests <- function(context, pkg_path, timeout_seconds = NA_real_)
 
 # Whether the tests of the unmutated package pass in a session of the pool: threads
 # or external resources opened by a dependency may not survive a fork.
-session_pool_works <- function(context, pkg_dir, timeout_seconds) {
+session_pool_works <- function(context, pkg_dir, timeout_seconds, on_base = FALSE) {
   final <- tryCatch(
-    run_job_sync(start_unmutated_tests(context, pkg_dir, timeout_seconds)),
+    run_job_sync(start_unmutated_tests(context, pkg_dir, timeout_seconds, on_base)),
     error = function(e) NULL
   )
   is.list(final) && isTRUE(final$passed)
@@ -239,7 +275,7 @@ unmutated_failure <- function(pool) {
 }
 
 # The pool to run the mutants with, or NULL to start a new R for each of them.
-resolve_session_pool <- function(session, framework, pkg_dir) {
+resolve_session_pool <- function(session, framework, pkg_dir, isolate = FALSE) {
   if (identical(session, "new")) {
     return(NULL)
   }
@@ -255,5 +291,6 @@ resolve_session_pool <- function(session, framework, pkg_dir) {
     ), call. = FALSE)
     return(NULL)
   }
-  new_session_pool(session, pkg_dir, framework$session_packages)
+  # Loaded from `pkg_dir`, the package would give all mutants the same system.file().
+  new_session_pool(session, pkg_dir, framework$session_packages, swap = !isolate)
 }

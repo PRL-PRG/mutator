@@ -20,6 +20,9 @@
   session, on any platform. mutator cleans it up between mutants, restarts it
   regularly, and runs mutants again in a new R if earlier ones may have affected
   them.
+- With `session = "fork"` or `"reuse"`, a mutant that changes one ordinary function
+  is not loaded with `load_all()` if nothing uses that function while the package
+  loads: the session keeps the package loaded and only replaces the function.
 - Coverage-guided selection no longer misses tests that reach a function only
   through other functions defined with it inside `local()`, a list or an
   environment. Their mutants could be reported as survived although the full

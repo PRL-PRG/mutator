@@ -636,7 +636,8 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
     fail_fast = fail_fast,
     full_log = isFullLog,
     coverage_guided = coverage_guided,
-    session = session
+    session = session,
+    isolate = isolate
   )
   on.exit(cleanup_package_test_context(test_context), add = TRUE)
   test_strategy <- test_context$strategy
@@ -721,10 +722,14 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
   # Calibration already ran the unmutated tests in the pool, if it ran. Its parallel
   # runs may also fail for other reasons, hence the check on a single run.
   pool <- test_context$session_pool
-  if (pool_active(pool) && length(mutants) > 0L && !timeouts$passed &&
-    !session_pool_works(test_context, pkg_dir, timeouts$timeout)) {
-    abandon_session_pool(pool, unmutated_failure(pool))
-    timeouts <- calibrate()
+  if (pool_active(pool) && length(mutants) > 0L && !timeouts$passed) {
+    if (!session_pool_works(test_context, pkg_dir, timeouts$timeout)) {
+      abandon_session_pool(pool, unmutated_failure(pool))
+      timeouts <- calibrate()
+    } else if (pool$swap && identical(pool$mode, "fork")) {
+      # With "reuse", the second pass checks this.
+      pool$swap <- session_pool_works(test_context, pkg_dir, timeouts$timeout, on_base = TRUE)
+    }
   }
 
   execution <- execute_package_mutants(

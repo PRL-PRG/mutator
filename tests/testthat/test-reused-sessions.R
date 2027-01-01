@@ -134,13 +134,15 @@ test_that("mutants killed in a session that fails its canary run again in a new 
   pkg_dir <- make_reuse_package()
   on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
   new <- run_sessions(pkg_dir, "new")
-  # Each canary starts from a broken copy of the package.
+  # The tests of each canary's copy of the package fail.
   start <- start_canary
   testthat::local_mocked_bindings(
     start_canary = function(pool, session, context, copy_package, ...) {
       start(pool, session, context, function(root) {
         copy <- copy_package(root)
-        unlink(file.path(copy, "R", "code.R"))
+        for (file in list.files(file.path(copy, "tests", "testthat"), full.names = TRUE)) {
+          writeLines("test_that(\"broken\", expect_true(FALSE))", file)
+        }
         copy
       }, ...)
     },

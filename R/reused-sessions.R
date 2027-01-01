@@ -34,7 +34,7 @@ session_state <- function() {
   # nocov end
 }
 
-restore_session <- function(state, package) {
+restore_session <- function(state, package, unload = TRUE) {
   # nocov start
   quietly <- function(expr) {
     try(suppressWarnings(suppressMessages(expr)), silent = TRUE)
@@ -43,7 +43,7 @@ restore_session <- function(state, package) {
   quietly(grDevices::graphics.off())
   # The dependencies stay loaded: they are not mutated, and some cannot be reloaded.
   new_namespaces <- setdiff(loadedNamespaces(), c(state$namespaces, package))
-  for (ns in c(package, Filter(pkgload::is_dev_package, new_namespaces))) {
+  for (ns in c(if (unload) package, Filter(pkgload::is_dev_package, new_namespaces))) {
     quietly(pkgload::unload(ns))
   }
   for (name in setdiff(search(), state$search)) {
@@ -135,6 +135,8 @@ needs_second_pass <- function(pool) {
 start_canary <- function(pool, session, context, copy_package, timeout_seconds,
                          test_filter, done) {
   root <- tempfile("mutator_canary_")
+  # As most of its mutants.
+  context["swap"] <- list(list())
   select_session(pool, session)
   job <- tryCatch(
     start_package_tests(context, copy_package(root), timeout_seconds, test_filter),

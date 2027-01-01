@@ -262,7 +262,12 @@ execute_package_mutants <- function(mutants, test_plan, test_context,
 
   pkg_dir_list <- lapply(mutants, function(mutant) mutant$pkg)
   names(pkg_dir_list) <- mutant_ids
+  pool <- test_context$session_pool
+  functions <- if (pool_active(pool) && pool$swap) swappable_functions(pool$pkg_dir)
   start_one <- function(id, context = test_context) {
+    if (!is.null(functions)) {
+      context$swap <- find_swap(functions, mutants[[id]])
+    }
     start_mutant_job(
       id, pkg_dir_list, test_plan, context,
       mutant_timeout(timeout_seconds, timeout_scale, test_plan[[id]]$share)
@@ -296,7 +301,6 @@ execute_package_mutants <- function(mutants, test_plan, test_context,
     if (is.null(cost) || is.na(cost)) 0 else cost
   }, numeric(1))
   run_order <- mutant_ids[order(cost, decreasing = TRUE)]
-  pool <- test_context$session_pool
   results <- if (pool_active(pool) && identical(pool$mode, "reuse")) {
     copies <- tempfile("mutator_rerun_")
     on.exit(unlink(copies, recursive = TRUE, force = TRUE), add = TRUE)

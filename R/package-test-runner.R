@@ -37,7 +37,7 @@ covr_available <- function() requireNamespace("covr", quietly = TRUE)
 
 prepare_package_test_context <- function(pkg_dir, strategy, cran, fail_fast,
                                          full_log, coverage_guided,
-                                         session = "new") {
+                                         session = "new", isolate = FALSE) {
   test_strategy <- resolve_package_test_strategy(pkg_dir, strategy)
   harness_args <- if (identical(test_strategy, "testthat")) {
     extract_harness_test_args(file.path(pkg_dir, "tests", "testthat.R"))
@@ -85,7 +85,7 @@ prepare_package_test_context <- function(pkg_dir, strategy, cran, fail_fast,
     template_lib = template$lib,
     template_pkg_name = template$pkg_name,
     template_has_libs = template$has_libs,
-    session_pool = resolve_session_pool(session, framework, pkg_dir)
+    session_pool = resolve_session_pool(session, framework, pkg_dir, isolate)
   )
 }
 
@@ -102,13 +102,13 @@ cleanup_package_test_context <- function(context) {
 # `body` runs in a callr subprocess, or with a `session_pool` in one of its sessions,
 # loads the package and returns the number of failing tests.
 start_dev_tests_job <- function(pkg_path, timeout_seconds, full_log, body, args,
-                                framework_label = "test", session_pool = NULL) {
+                                framework_label = "test", session_pool = NULL, swap = NULL) {
   out_file <- tempfile("mutator_devtest_out_")
   proc <- tryCatch(
     if (!pool_active(session_pool)) {
       callr::r_bg(body, args = args, stdout = out_file, stderr = "2>&1")
     } else {
-      start_session_process(session_pool, body, args, out_file)
+      start_session_process(session_pool, body, args, out_file, swap)
     },
     error = function(e) e
   )
@@ -177,7 +177,7 @@ run_testthat_package_tests <- function(...) {
 # runs after the first stage passes; a failure makes test_dir() throw.
 start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
                                  cran, fail_fast, full_log, test_filter = NULL,
-                                 next_stage = NULL, session_pool = NULL) {
+                                 next_stage = NULL, session_pool = NULL, swap = NULL) {
   effective_args <- harness_args
   if (!is.null(test_filter)) {
     effective_args$filter <- test_filter
@@ -192,7 +192,8 @@ start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
     pkg_path = pkg_path,
     timeout_seconds = timeout_seconds,
     full_log = full_log,
-    body = function(pkg_path, not_cran, fail_fast, harness_args, next_stage) {
+    body = function(pkg_path, not_cran, fail_fast, harness_args, next_stage,
+                    preloaded = FALSE) {
       # nocov start
       Sys.setenv(NOT_CRAN = not_cran)
       if (fail_fast) {
@@ -203,7 +204,9 @@ start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
       oldwd <- getwd()
       on.exit(setwd(oldwd), add = TRUE)
       setwd(pkg_path)
-      suppressMessages(pkgload::load_all(".", quiet = TRUE))
+      if (!preloaded) {
+        suppressMessages(pkgload::load_all(".", quiet = TRUE))
+      }
       reporter_file <- tempfile("mutator_reporter_")
       on.exit(unlink(reporter_file), add = TRUE)
       run_tests <- function(args) {
@@ -257,7 +260,8 @@ start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
       next_stage = next_stage
     ),
     framework_label = "testthat",
-    session_pool = session_pool
+    session_pool = session_pool,
+    swap = swap
   )
 }
 
@@ -273,12 +277,13 @@ run_tinytest_package_tests <- function(...) {
 
 start_tinytest_tests <- function(pkg_path, timeout_seconds, cran, full_log,
                                  test_filter = NULL, next_stage = NULL,
-                                 session_pool = NULL) {
+                                 session_pool = NULL, swap = NULL) {
   start_dev_tests_job(
     pkg_path = pkg_path,
     timeout_seconds = timeout_seconds,
     full_log = full_log,
-    body = function(pkg_path, not_cran, at_home, test_filter, next_filter) {
+    body = function(pkg_path, not_cran, at_home, test_filter, next_filter,
+                    preloaded = FALSE) {
       # nocov start
       if (!requireNamespace("tinytest", quietly = TRUE)) {
         stop("The 'tinytest' package is required to run this package's tests.")
@@ -287,7 +292,9 @@ start_tinytest_tests <- function(pkg_path, timeout_seconds, cran, full_log,
       oldwd <- getwd()
       on.exit(setwd(oldwd), add = TRUE)
       setwd(pkg_path)
-      suppressMessages(pkgload::load_all(".", quiet = TRUE))
+      if (!preloaded) {
+        suppressMessages(pkgload::load_all(".", quiet = TRUE))
+      }
       if (is.null(test_filter)) {
         test_filter <- "^test.*\\.[rR]$"
       }
@@ -320,7 +327,8 @@ start_tinytest_tests <- function(pkg_path, timeout_seconds, cran, full_log,
       next_filter = next_stage$test_filter
     ),
     framework_label = "tinytest",
-    session_pool = session_pool
+    session_pool = session_pool,
+    swap = swap
   )
 }
 
@@ -508,17 +516,26 @@ determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
         test_strategy = test_context$strategy
       )
     }
+    # Mutants run in both ways.
+    pool <- test_context$session_pool
+    on_base <- (pool_active(pool) && pool$swap) & seq_len(workers) %% 2L == 0L
     calibration <- tryCatch(
       run_jobs(
         seq_len(workers),
-        function(i) start_unmutated_tests(test_context, calibration_packages[[i]]),
+        function(i) {
+          start_unmutated_tests(test_context, calibration_packages[[i]], on_base = on_base[[i]])
+        },
         workers = workers
       ),
       error = function(e) NULL
     )
-    passed <- length(calibration) > 0L && all(vapply(calibration, function(result) {
+    run_passed <- vapply(calibration, function(result) {
       is.list(result) && isTRUE(result$passed)
-    }, logical(1)))
+    }, logical(1))
+    passed <- length(calibration) > 0L && all(run_passed[!on_base])
+    if (passed && !all(run_passed)) {
+      pool$swap <- FALSE
+    }
     run_seconds <- function(field) {
       vapply(calibration, function(result) {
         value <- if (is.list(result)) result[[field]]
@@ -526,7 +543,7 @@ determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
       }, numeric(1))
     }
     elapsed <- run_seconds("elapsed")
-    outside_tests <- elapsed - run_seconds("test_seconds")
+    outside_tests <- (elapsed - run_seconds("test_seconds"))[!on_base]
     elapsed <- elapsed[is.finite(elapsed)]
     if (length(elapsed) > 0) {
       contended_seconds <- max(elapsed, baseline_seconds)

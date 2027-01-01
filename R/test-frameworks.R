@@ -47,7 +47,8 @@ test_framework_registry <- function() {
           full_log = context$full_log,
           test_filter = test_filter,
           next_stage = next_stage,
-          session_pool = context$session_pool
+          session_pool = context$session_pool,
+          swap = context$swap
         )
       },
       supports_coverage_guided = TRUE,
@@ -76,7 +77,8 @@ test_framework_registry <- function() {
           full_log = context$full_log,
           test_filter = test_filter,
           next_stage = next_stage,
-          session_pool = context$session_pool
+          session_pool = context$session_pool,
+          swap = context$swap
         )
       },
       supports_coverage_guided = TRUE,
