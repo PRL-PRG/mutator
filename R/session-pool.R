@@ -124,10 +124,13 @@ run_in_fork <- function(body, args, out_file, swap = NULL, prepare = NULL) {
   result <- collect(child)[[1L]]
   unlink(setdiff(temp_files(), before), recursive = TRUE, force = TRUE)
   if (is.null(result) || inherits(result, "try-error")) {
-    list(error = "the test process crashed")
-  } else {
-    result
+    result <- list(error = "the test process crashed", unusable = TRUE)
   }
+  # When R crashes, it deletes its temporary directory, here also that of the session.
+  if (!dir.exists(tempdir())) {
+    result$unusable <- TRUE
+  }
+  result
   # nocov end
 }
 
@@ -181,7 +184,9 @@ start_session_process <- function(pool, body, args, out_file, swap = NULL) {
     helpers <- lapply(list(
       session_state = session_state, restore_session = restore_session,
       load_base_package = load_base_package, has_mutable_state = has_mutable_state,
-      use_base_package = use_base_package, restore_base_package = restore_base_package
+      use_base_package = use_base_package, restore_base_package = restore_base_package,
+      replace_binding = replace_binding, replace_s4_method = replace_s4_method,
+      eval_without = eval_without
     ), in_session)
     list(run = in_session(prepare_session), args = list(
       pool$pkg_dir, pool$packages, c(helpers, reuse = reuse),
@@ -214,7 +219,7 @@ start_session_process <- function(pool, body, args, out_file, swap = NULL) {
         if (isTRUE(result$no_base)) {
           pool$swap <- FALSE
         }
-        if (pool$closed) {
+        if (pool$closed || isTRUE(result$unusable)) {
           session$r$kill_tree()
         } else {
           pool$idle <- c(pool$idle, list(session))

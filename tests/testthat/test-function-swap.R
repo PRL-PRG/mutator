@@ -26,6 +26,13 @@ make_swap_package <- function(code = swap_code) {
   pkg_dir
 }
 
+# The functions that can be replaced.
+swappable <- function(pkg_dir) {
+  analysis <- analyze_loading(pkg_dir)
+  functions <- which(vapply(analysis$nodes, function(node) node$kind == "function", NA))
+  analysis$names[Filter(function(i) !is.null(nodes_to_evaluate(analysis, i)), functions)]
+}
+
 # A copy of the package with `from` replaced by `to` in its code.
 make_mutant <- function(pkg_dir, from, to, env = parent.frame()) {
   root <- tempfile("mutant_")
@@ -46,12 +53,10 @@ run_body <- function(pool, swap, body, args = list()) {
 test_that("only functions that loading the package does not use are swappable", {
   pkg_dir <- make_swap_package()
   on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
-  file <- swappable_functions(pkg_dir)[["code.R"]]
-  defined <- vapply(file$exprs, defined_function, "")
-  expect_identical(defined[file$swappable], c("add", "print.swapped"))
+  expect_identical(swappable(pkg_dir), c("add", "print.swapped"))
 
   write("Encoding: latin1", file.path(pkg_dir, "DESCRIPTION"), append = TRUE)
-  expect_null(swappable_functions(pkg_dir))
+  expect_null(analyze_loading(pkg_dir))
 })
 
 test_that("S3 methods that loading the package may call are not swappable", {
@@ -65,17 +70,17 @@ test_that("S3 methods that loading the package may call are not swappable", {
     "as.character.later <- function(x, ...) 'b'"
   ))
   on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
-  file <- swappable_functions(pkg_dir)[["code.R"]]
-  defined <- vapply(file$exprs, defined_function, "")
-  expect_identical(defined[file$swappable], "as.character.later")
+  expect_identical(swappable(pkg_dir), "as.character.later")
 })
 
 test_that("a mutant is swapped if it changes one swappable function", {
   pkg_dir <- make_swap_package()
   on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
-  functions <- swappable_functions(pkg_dir)
-  swap <- function(from, to) find_swap(functions, make_mutant(pkg_dir, from, to, parent.frame(2L)))
-  expect_identical(swap("x + y", "x - y")[c("name", "index")], list(name = "add", index = 1L))
+  analysis <- analyze_loading(pkg_dir)
+  swap <- function(from, to) find_swap(analysis, make_mutant(pkg_dir, from, to, parent.frame(2L)))
+  steps <- swap("x + y", "x - y")
+  expect_length(steps, 1L)
+  expect_identical(steps[[1L]][c("kind", "name", "index")], list(kind = "function", name = "add", index = 1L))
   expect_null(swap("at_load <- function() 1", "at_load <- function() 0"))
   expect_null(swap("constant <- through_load()", ""))
   expect_null(swap("add <-", "sum2 <-"))
@@ -88,9 +93,9 @@ session_modes <- c("reuse", if (.Platform$OS.type == "unix") "fork")
 test_that("a swapped mutant replaces the function everywhere, for this run only", {
   pkg_dir <- make_swap_package()
   on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
-  functions <- swappable_functions(pkg_dir)
-  add <- find_swap(functions, make_mutant(pkg_dir, "x + y", "x - y"))
-  method <- find_swap(functions, make_mutant(pkg_dir, "'original'", "'mutant'"))
+  analysis <- analyze_loading(pkg_dir)
+  add <- find_swap(analysis, make_mutant(pkg_dir, "x + y", "x - y"))
+  method <- find_swap(analysis, make_mutant(pkg_dir, "'original'", "'mutant'"))
   body <- function(preloaded = FALSE, not_cran) {
     c(
       getExportedValue("swappkg", "add")(3, 1), get("add")(3, 1),
@@ -158,4 +163,132 @@ test_that("isolate = TRUE loads each mutant", {
   framework <- test_framework("testthat")
   expect_false(resolve_session_pool("reuse", framework, "pkg", isolate = TRUE)$swap)
   expect_true(resolve_session_pool("reuse", framework, "pkg")$swap)
+})
+
+definition_code <- c(
+  "limit <- 1",
+  "triple_side <- function(x) 3 * x@side",
+  "check <- function(x) x > limit",
+  "Base <- R6::R6Class('Base', public = list(value = function() 1))",
+  "Child <- R6::R6Class('Child', inherit = Base, public = list(twice = function() {",
+  "  stopifnot(check(5))",
+  "  2 * self$value()",
+  "}))",
+  "counter <- local({ step <- 1; function(x) x + step })",
+  "made <- counter(10)",
+  "more <- list(made, 0)",
+  "late <- function() more[[1]]",
+  "setClass('Shape', representation(side = 'numeric'))",
+  "setGeneric('area', function(x) standardGeneric('area'))",
+  "setMethod('area', 'Shape', function(x) x@side^2)",
+  "setMethod('length', 'Shape', function(x) 3L)",
+  "shape <- function() methods::new('Shape', side = 3)",
+  "triple <- function(x) 3 * x",
+  "times3 <- triple",
+  "three <- times3",
+  "setMethod('rev', 'Shape', triple_side)",
+  "registry <- new.env()",
+  "assign('a', 1, envir = registry)",
+  ".onLoad <- function(libname, pkgname) hook_value",
+  "hook_value <- 1 + 1"
+)
+
+make_definition_package <- function() {
+  pkg_dir <- make_swap_package(definition_code)
+  write("Imports: R6, methods", file.path(pkg_dir, "DESCRIPTION"), append = TRUE)
+  writeLines(c(
+    "import(methods)", "exportPattern('^[a-zA-Z]')", "exportClasses(Shape)",
+    "exportMethods(area, length, rev)"
+  ), file.path(pkg_dir, "NAMESPACE"))
+  pkg_dir
+}
+
+test_that("a changed definition is evaluated again with those computed from it", {
+  pkg_dir <- make_definition_package()
+  on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
+  analysis <- analyze_loading(pkg_dir)
+  swap <- function(from, to) {
+    steps <- find_swap(analysis, make_mutant(pkg_dir, from, to, parent.frame(2L)))
+    vapply(steps, function(step) if (is.na(step$name)) step$kind else step$name, "")
+  }
+  none <- character()
+  expect_identical(swap("function() 1", "function() 0"), "Base")
+  # Only the methods of a class use this function.
+  expect_identical(swap("x > limit", "x < limit"), "check")
+  expect_identical(swap("x + step", "x - step"), c("counter", "made", "more"))
+  expect_identical(swap("list(made, 0)", "list(made, 1)"), "more")
+  expect_identical(swap("side^2", "side^3"), "method")
+  # With its copies.
+  expect_identical(swap("triple <- function(x) 3 *", "triple <- function(x) 3 +"), c("triple", "times3", "three"))
+  expect_identical(swap("3 * x@side", "3 + x@side"), c("triple_side", "method"))
+  # Used by code with side effects, or by a hook.
+  expect_length(swap("new.env()", "NULL"), 0L)
+  expect_length(swap("1 + 1", "1 - 1"), 0L)
+  expect_length(swap("representation(side", "representation(other"), 0L)
+})
+
+test_that("files load in the order of the Collate field", {
+  pkg_dir <- make_swap_package()
+  on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
+  for (name in c("a.R", "B.R")) writeLines("", file.path(pkg_dir, "R", name))
+  order <- function(collate) basename(r_files_in_load_order(pkg_dir, collate))
+  expect_identical(order(NA), c("B.R", "a.R", "code.R"))
+  expect_identical(order("'code.R'\n'a.R' 'B.R'"), c("code.R", "a.R", "B.R"))
+})
+
+test_that("a fork uses the definitions of the mutant, a reused session loads it", {
+  skip_if_not_installed("R6")
+  skip_on_os("windows")
+  pkg_dir <- make_definition_package()
+  on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
+  analysis <- analyze_loading(pkg_dir)
+  body <- function(pkg, preloaded = FALSE, not_cran) {
+    if (!preloaded) pkgload::load_all(pkg, quiet = TRUE)
+    list(
+      get("Child")$new()$twice(), get("late")(), get("area")(get("shape")()),
+      length(get("shape")()), ls(globalenv(), all.names = TRUE),
+      get("three")(2), rev(get("shape")())
+    )
+  }
+  changes <- list(
+    list("function() 1)", "function() 5)", list(10, 11, 9, 3L, character(), 6, 9)),
+    list("x + step", "x - step", list(2, 9, 9, 3L, character(), 6, 9)),
+    list("side^2", "side^3", list(2, 11, 27, 3L, character(), 6, 9)),
+    list("3 * x@side", "4 * x@side", list(2, 11, 9, 3L, character(), 6, 12)),
+    list("triple <- function(x) 3", "triple <- function(x) 4", list(2, 11, 9, 3L, character(), 8, 9)),
+    list("3L", "4L", list(2, 11, 9, 4L, character(), 6, 9))
+  )
+  for (mode in session_modes) {
+    pool <- new_session_pool(mode, pkg_dir, "pkgload")
+    for (change in changes) {
+      mutant <- make_mutant(pkg_dir, change[[1L]], change[[2L]])
+      result <- run_body(pool, find_swap(analysis, mutant), body, list(pkg = mutant$pkg))
+      expect_identical(result, list(value = change[[3L]], on_base = mode == "fork"))
+    }
+    close_session_pool(pool)
+  }
+})
+
+test_that("a definition does not see what the package defines after it", {
+  skip_on_os("windows")
+  pkg_dir <- make_swap_package(c(
+    "first <- 1",
+    "parts <- local({ helper <- function() 1; list(helper = helper) })",
+    "helper <- parts$helper",
+    "if (TRUE) hidden <- 2"
+  ))
+  on.exit(unlink(dirname(pkg_dir), recursive = TRUE))
+  writeLines("export(helper)", file.path(pkg_dir, "NAMESPACE"))
+  analysis <- analyze_loading(pkg_dir)
+  pool <- new_session_pool("fork", pkg_dir, "pkgload")
+  on.exit(close_session_pool(pool), add = TRUE)
+  body <- function(preloaded = FALSE, not_cran) preloaded && is.function(get("helper"))
+  on_base <- function(from, to) {
+    mutant <- make_mutant(pkg_dir, from, to, parent.frame(2L))
+    run_body(pool, find_swap(analysis, mutant), body)$on_base
+  }
+  expect_true(on_base("function() 1", "function() first"))
+  # Loading these mutants fails.
+  expect_false(on_base("helper <- function() 1; ", ""))
+  expect_false(on_base("list(helper = helper)", "list(helper = hidden)"))
 })

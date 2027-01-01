@@ -263,10 +263,10 @@ execute_package_mutants <- function(mutants, test_plan, test_context,
   pkg_dir_list <- lapply(mutants, function(mutant) mutant$pkg)
   names(pkg_dir_list) <- mutant_ids
   pool <- test_context$session_pool
-  functions <- if (pool_active(pool) && pool$swap) swappable_functions(pool$pkg_dir)
+  analysis <- if (pool_active(pool) && pool$swap) analyze_loading(pool$pkg_dir)
   start_one <- function(id, context = test_context) {
-    if (!is.null(functions)) {
-      context$swap <- find_swap(functions, mutants[[id]])
+    if (!is.null(analysis)) {
+      context$swap <- find_swap(analysis, mutants[[id]])
     }
     start_mutant_job(
       id, pkg_dir_list, test_plan, context,

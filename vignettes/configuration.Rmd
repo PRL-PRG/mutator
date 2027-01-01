@@ -182,13 +182,20 @@ also:
 
 Prefer `"fork"` where it is available: its mutants are isolated from each other.
 
-In both cases, the session also keeps the unmutated package loaded. When a mutant
-changes a single ordinary function, mutator then replaces just this function, which
-is faster than `load_all()`. It still loads the whole mutant when this could make a
-difference: if the package uses the function while it loads (even indirectly, or by
-mentioning its name in code outside functions), with `isolate = TRUE`, and, for
-`"reuse"`, if the package has native code or stores environments or closures, whose
-changes could not be undone.
+In both cases, the session also keeps the unmutated package loaded, and mutator only
+evaluates the top-level definition that a mutant changes, which is faster than
+`load_all()`:
+
+- a function, and its aliases (`alias <- name`), if nothing calls it while the package
+  loads;
+- with `"fork"`, an S4 method, or another assignment, e.g. of an R6 class or of a
+  `local()` block, together with the objects computed from it.
+
+It still loads the whole mutant when this could make a difference: if `.onLoad()` or
+code with other effects than an assignment uses the definition while the package loads,
+if the definition needs something the package only defines later, with `isolate = TRUE`,
+and, for `"reuse"`, if the package has native code or stores environments or closures,
+whose changes could not be undone.
 
 Some packages support neither. Forks can fail with dependencies that start threads
 or a Java virtual machine when they are loaded, and some test suites fail when they

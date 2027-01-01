@@ -35,16 +35,30 @@ run_forked <- function(pool, body, args = list(), timeout_seconds = 30) {
   ))
 }
 
-test_that("a fork reports passes, failures, errors and crashes", {
+test_that("a fork reports passes, failures and errors", {
   pool <- local_pool()
   passed <- run_forked(pool, function(n) structure(n, test_seconds = 2), list(n = 0L))
   expect_true(passed$passed)
   expect_identical(passed$test_seconds, 2)
   expect_match(run_forked(pool, function() 3L)$failure, "3 failing test")
   expect_match(run_forked(pool, function() stop("cannot load"))$failure, "cannot load")
+  # All of them ran in forks of the same server.
+  expect_length(pool$idle, 1L)
+})
+
+test_that("a server is not used again after a fork crashed or deleted its files", {
+  pool <- local_pool()
   crash <- run_forked(pool, function() tools::pskill(Sys.getpid(), 9L))
   expect_match(crash$failure, "crashed")
-  # All of them ran in forks of the same server, which survived.
+  expect_length(pool$idle, 0L)
+  # As R does when it crashes.
+  expect_true(run_forked(pool, function() unlink(tempdir(), recursive = TRUE))$passed)
+  expect_length(pool$idle, 0L)
+  writes <- run_forked(pool, function() {
+    writeLines("x", tempfile())
+    0L
+  })
+  expect_true(writes$passed)
   expect_length(pool$idle, 1L)
 })
 
