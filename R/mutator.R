@@ -473,8 +473,8 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
 #' @param confidence Confidence level for `target_margin` sizing and for the
 #'   Wilson confidence interval reported on a sampled mutation score. Default 0.95.
 #' @param session How the `testthat` and `tinytest` strategies start the R session
-#'   that runs a mutant's tests. `"new"` (the default) starts a new R each time.
-#'   The others are faster: each worker keeps an R session with the test framework
+#'   that runs a mutant's tests. `"new"` starts a new R each time. `"fork"` and
+#'   `"reuse"` are faster: each worker keeps an R session with the test framework
 #'   and the package's dependencies loaded. `"fork"` runs each mutant in a fork of
 #'   it, so a mutant still cannot affect the next one; it is not available on
 #'   Windows. `"reuse"` runs the mutants one after the other in the session itself,
@@ -483,10 +483,10 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
 #'   and otherwise runs these mutants again in a new R. mutator warns and uses
 #'   `"new"` with the strategies that install the package, or if the unmutated
 #'   package fails its tests in a fork (e.g. because a dependency uses threads or
-#'   Java) or in a session that already ran them. `"auto"` chooses, without a
-#'   warning, between `"fork"` and `"new"` on Linux and macOS, and between `"reuse"`
-#'   and `"new"` on Windows: it only reuses sessions if this should save more time
-#'   than its checks take, given the time to start R and to run the tests.
+#'   Java) or in a session that already ran them. `"auto"` (the default) chooses,
+#'   without a warning, between `"fork"` and `"new"` on Linux and macOS, and between
+#'   `"reuse"` and `"new"` on Windows: it only reuses sessions if this should save
+#'   more time than its checks take, given the time to start R and to run the tests.
 #' @param max_show Maximum number of surviving mutants to print to the console;
 #'   the remainder are summarised as "... and N more" but always remain in the
 #'   returned `package_mutants`. Use `Inf` to print every survivor. Default 50.
@@ -552,7 +552,7 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
                            target_margin = NULL, confidence = 0.95,
                            max_show = 50L, operators = NULL,
                            changes = NULL, changes_scope = c("lines", "functions"),
-                           session = c("new", "auto", "fork", "reuse")) {
+                           session = c("auto", "new", "fork", "reuse")) {
   strategy <- match.arg(strategy)
   session <- match.arg(session)
   changes_scope <- match.arg(changes_scope)

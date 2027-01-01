@@ -20,8 +20,8 @@
   session, on any platform. mutator cleans it up between mutants, restarts it
   regularly, and runs mutants again in a new R if earlier ones may have affected
   them.
-- `session = "auto"` chooses for you: `"fork"` on Linux and macOS, and `"reuse"` on
-  Windows if it should save time; `"new"` otherwise.
+- `session = "auto"`, the default, chooses for you: `"fork"` on Linux and macOS, and
+  `"reuse"` on Windows if it should save time; `"new"` otherwise. 
 - With `session = "fork"` or `"reuse"`, the session keeps the package loaded. A mutant
   that changes one function is not loaded with `load_all()` if nothing calls that
   function while the package loads: only the function is replaced. With `"fork"`, this

@@ -156,13 +156,15 @@ global timeout, and `timeout_seconds` applies to every mutant.
 
 With coverage guidance, most mutants run only a few tests, and starting R and
 loading packages can take longer than the tests themselves. Two values of `session`,
-`"fork"` and `"reuse"`, avoid most of that cost, and `"auto"` chooses for you. Each worker then keeps an R session that has loaded the
-test framework and the package's dependencies:
+`"fork"` and `"reuse"`, avoid most of that cost: each worker keeps an R session that
+has loaded the test framework and the package's dependencies. The default, `"auto"`,
+chooses for you, and `"new"` always starts a new R for each mutant:
 
 ```r
+mutate_package("path/to/pkg")                    # "auto": chosen for you
 mutate_package("path/to/pkg", session = "fork")  # Linux and macOS
 mutate_package("path/to/pkg", session = "reuse") # also Windows
-mutate_package("path/to/pkg", session = "auto")  # the best one for the platform
+mutate_package("path/to/pkg", session = "new")   # a new R for each mutant
 ```
 
 With `"fork"`, the session forks for each mutant: the fork loads the mutant, runs

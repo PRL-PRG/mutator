@@ -96,6 +96,8 @@ run_system_fixture_result <- function(package, options = list()) {
     timeout_seconds = SYSTEM_TIMEOUT_SECONDS,
     coverage_guided = FALSE,
     strategy = system_fixture_native_strategy(package),
+    # The reference for the variants with other sessions.
+    session = "new",
     max_show = 0
   ), options)
   suppressMessages(tryCatch(

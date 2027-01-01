@@ -27,7 +27,7 @@ mutate_package(
   operators = NULL,
   changes = NULL,
   changes_scope = c("lines", "functions"),
-  session = c("new", "auto", "fork", "reuse")
+  session = c("auto", "new", "fork", "reuse")
 )
 }
 \arguments{
@@ -194,8 +194,8 @@ expressions, typically function definitions, that the changes touch
 (\code{"functions"}). The latter also counts lines removed inside a function.}
 
 \item{session}{How the \code{testthat} and \code{tinytest} strategies start the R session
-that runs a mutant's tests. \code{"new"} (the default) starts a new R each time.
-The others are faster: each worker keeps an R session with the test framework
+that runs a mutant's tests. \code{"new"} starts a new R each time. \code{"fork"} and
+\code{"reuse"} are faster: each worker keeps an R session with the test framework
 and the package's dependencies loaded. \code{"fork"} runs each mutant in a fork of
 it, so a mutant still cannot affect the next one; it is not available on
 Windows. \code{"reuse"} runs the mutants one after the other in the session itself,
@@ -204,10 +204,10 @@ unmutated package still passes the tests that killed mutants in that session,
 and otherwise runs these mutants again in a new R. mutator warns and uses
 \code{"new"} with the strategies that install the package, or if the unmutated
 package fails its tests in a fork (e.g. because a dependency uses threads or
-Java) or in a session that already ran them. \code{"auto"} chooses, without a
-warning, between \code{"fork"} and \code{"new"} on Linux and macOS, and between \code{"reuse"}
-and \code{"new"} on Windows: it only reuses sessions if this should save more time
-than its checks take, given the time to start R and to run the tests.}
+Java) or in a session that already ran them. \code{"auto"} (the default) chooses,
+without a warning, between \code{"fork"} and \code{"new"} on Linux and macOS, and between
+\code{"reuse"} and \code{"new"} on Windows: it only reuses sessions if this should save
+more time than its checks take, given the time to start R and to run the tests.}
 }
 \value{
 An invisible list with four components, and two more, \code{changes}
