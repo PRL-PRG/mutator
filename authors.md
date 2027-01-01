@@ -12,13 +12,13 @@
 Source:
 [`DESCRIPTION`](https://github.com/PRL-PRG/mutator/blob/main/DESCRIPTION)
 
-Donat-Bouillud P, Amandykov A (2026). *mutator: Mutation Testing*. R
+Donat-Bouillud P, Amandykov A (2027). *mutator: Mutation Testing*. R
 package version 0.4.0.9000, <https://github.com/PRL-PRG/mutator>.
 
     @Manual{,
       title = {mutator: Mutation Testing},
       author = {Pierre Donat-Bouillud and Assanali Amandykov},
-      year = {2026},
+      year = {2027},
       note = {R package version 0.4.0.9000},
       url = {https://github.com/PRL-PRG/mutator},
     }

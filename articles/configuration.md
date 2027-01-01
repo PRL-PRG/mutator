@@ -177,6 +177,30 @@ seconds (and 20 seconds when it was not measured, e.g. with
 `cores = 1`). Mutants that run the whole suite keep the global timeout,
 and `timeout_seconds` applies to every mutant.
 
+## Reusing a loaded R session
+
+With coverage guidance, most mutants run only a few tests, and starting
+R and loading packages can take longer than the tests themselves. On
+Linux and macOS, `session = "fork"` avoids most of that cost:
+
+``` r
+
+mutate_package("path/to/pkg", session = "fork")
+```
+
+Each worker then keeps an R session, the *fork server*, that has loaded
+the test framework and the package’s dependencies. For each mutant, the
+server forks: the fork loads the mutant with `load_all()`, runs its
+tests and exits, which discards everything they changed. The server
+itself never loads the package nor runs a test.
+
+Some dependencies do not support forking, typically those that start
+threads or a Java virtual machine when they are loaded. mutator first
+runs the tests of the unmutated package in a fork, and goes back to
+starting a new R for each mutant, with a warning, if they fail. It does
+the same on Windows, where R cannot fork, and with the strategies that
+install the package.
+
 ## CRAN mode (test selection)
 
 By default

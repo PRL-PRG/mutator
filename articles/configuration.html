@@ -221,6 +221,28 @@ suite keep the global timeout, and <code>timeout_seconds</code> applies
 to every mutant.</p>
 </div>
 <div class="section level2">
+<h2 id="reusing-a-loaded-r-session">Reusing a loaded R session<a class="anchor" aria-label="anchor" href="#reusing-a-loaded-r-session"></a>
+</h2>
+<p>With coverage guidance, most mutants run only a few tests, and
+starting R and loading packages can take longer than the tests
+themselves. On Linux and macOS, <code>session = "fork"</code> avoids
+most of that cost:</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, session <span class="op">=</span> <span class="st">"fork"</span><span class="op">)</span></span></code></pre></div>
+<p>Each worker then keeps an R session, the <em>fork server</em>, that
+has loaded the test framework and the package’s dependencies. For each
+mutant, the server forks: the fork loads the mutant with
+<code>load_all()</code>, runs its tests and exits, which discards
+everything they changed. The server itself never loads the package nor
+runs a test.</p>
+<p>Some dependencies do not support forking, typically those that start
+threads or a Java virtual machine when they are loaded. mutator first
+runs the tests of the unmutated package in a fork, and goes back to
+starting a new R for each mutant, with a warning, if they fail. It does
+the same on Windows, where R cannot fork, and with the strategies that
+install the package.</p>
+</div>
+<div class="section level2">
 <h2 id="cran-mode-test-selection">CRAN mode (test selection)<a class="anchor" aria-label="anchor" href="#cran-mode-test-selection"></a>
 </h2>
 <p>By default <code><a href="../reference/mutate_package.html">mutate_package()</a></code> runs each mutant’s tests in
@@ -235,7 +257,7 @@ timeouts/kills from, e.g., tests that hit the network.</p>
 <p>Set <code>cran = FALSE</code> to run the <strong>full</strong> suite
 instead (<code>NOT_CRAN = "true"</code>, which is what happens by
 default when running <code>devtools::test()</code>):</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, cran <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
 <p>This applies to every test strategy (<code>testthat</code>,
 <code>tinytest</code>, <code>tinytest-installed</code>, and the
@@ -257,7 +279,7 @@ speeds up the test-running phase (often substantially for packages with
 large suites) without changing any mutant’s verdict.</p>
 <p>Set <code>fail_fast = FALSE</code> to run the full suite for every
 mutant:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, fail_fast <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
 <p>This applies to the <code>testthat</code> strategy: it sets
 <code>TESTTHAT_MAX_FAILS = 1</code> in the test subprocess and uses the
@@ -309,7 +331,7 @@ No contention, no extra disk, but the slowest option.</p></li>
 Each mutant gets its own deep copy of <code>src/</code> and
 <code>tests/</code> instead of a symlink, so file-writing tests can’t
 collide:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, isolate <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
 </li>
 </ol>
@@ -324,7 +346,7 @@ you see parallel-only <code>KILLED</code>/<code>HANG</code> results.</p>
 on every platform and whatever <code>cores</code> is. Set the
 <code>mutator.progress</code> option to choose yourself, for instance to
 get it in a script or to hide it:</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">options</a></span><span class="op">(</span>mutator.progress <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
 </div>
 </div>
@@ -341,7 +363,7 @@ code.</p>
 glob patterns matched against the base names of the <code>.R</code>
 files in <code>R/</code>. Matching files are skipped entirely before any
 mutants are generated:</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/scales"</span>, exclude_files <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"import-standalone-*"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p><strong>2. In the source, with <code># mutator:ignore</code>
 directives.</strong> Place markers in the <code>.R</code> file
@@ -353,7 +375,7 @@ the <strong>whole file</strong>.</p></li>
 <p><code># mutator:ignore-start</code> /
 <code># mutator:ignore-end</code> exclude the <strong>line
 region</strong> between them (wrap a function to exclude it):</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># mutator:ignore-start</span></span>
 <span><span class="va">legacy_helper</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="co"># not worth mutation-testing</span></span>
@@ -367,7 +389,7 @@ file.</p>
 <p>Both directives can list operator ids or families (see
 <code><a href="../reference/mutation_operators.html">mutation_operators()</a></code>), separated by commas or spaces. Only
 those operators are then excluded:</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># mutator:ignore-start seq_idiom, constants</span></span>
 <span><span class="va">idx</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
 <span><span class="co"># mutator:ignore-end</span></span></code></pre></div>
@@ -383,7 +405,7 @@ untested-by-design needs no separate mutator directive:</p>
 <li>
 <p>A bare <code># nocov</code> excludes its <strong>own
 line</strong>, and may trail code:</p>
-<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw">if</span> <span class="op">(</span><span class="va">impossible_state</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="kw"><a href="https://rdrr.io/r/base/stop.html" class="external-link">stop</a></span><span class="op">(</span><span class="st">"unreachable"</span><span class="op">)</span> <span class="co"># nocov</span></span>
 <span><span class="op">}</span></span></code></pre></div>
@@ -429,7 +451,7 @@ strategy is the generic installed-tests fallback, mutator cannot
 attribute coverage to test files, so it emits a warning and runs the
 full suite for every mutant. Pass <code>coverage_guided = FALSE</code>
 to disable the optimisation (and that warning).</p>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># On by default; pass FALSE to run the full suite for every mutant.</span></span>
 <span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, coverage_guided <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
 <p>The single coverage run also serves as the baseline check (it runs
@@ -483,7 +505,7 @@ pattern), covr attributes it to the helper, not the originating
 mutator conservatively runs the <strong>full suite</strong> for that
 mutant. Packages that wrap their API in shared test helpers therefore
 see less speed-up.</p>
-<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, coverage_guided <span class="op">=</span> <span class="cn">TRUE</span>, coverage_backend <span class="op">=</span> <span class="st">"record_tests"</span><span class="op">)</span></span></code></pre></div>
 </li>
 </ul>
@@ -512,7 +534,7 @@ spans for many operator mutants, typically narrowing a whole-function
 range down to the exact sub-expression on a single line. It is a
 GitHub-only optional package listed in <code>Enhances</code>; install it
 yourself to opt in:</p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># install.packages("remotes")</span></span>
 <span><span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">install_github</a></span><span class="op">(</span><span class="st">"PRL-PRG/imputesrcref"</span><span class="op">)</span></span></code></pre></div>
 <p>When it is <strong>not</strong> installed, <code>mutator</code>
@@ -525,7 +547,7 @@ oracle: mutant files are deparsed from the original code and are
 semantics regardless. For best results, install the package under test
 from source with parse data retained, since <code>imputesrcref</code>
 reads it:</p>
-<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"&lt;pkg&gt;"</span>, INSTALL_opts <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"--with-keep.source"</span>, <span class="st">"--with-keep.parse.data"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
@@ -538,7 +560,7 @@ mixed):</p>
 <ol style="list-style-type: decimal">
 <li>
 <p><strong>Programmatically</strong>, in your R session:</p>
-<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/set_openai_config.html">set_openai_config</a></span><span class="op">(</span></span>
 <span>  api_key  <span class="op">=</span> <span class="st">"api-key..."</span>,</span>
 <span>  model    <span class="op">=</span> <span class="st">"gpt-4"</span>,</span>
@@ -566,7 +588,7 @@ and the base URL to the public OpenAI API. Set <code>base_url</code> to
 target a self-hosted or alternative OpenAI-compatible service (for
 example <code>http://localhost:11434/v1</code>).</p>
 <p>Enable the analysis when running package mutation tests:</p>
-<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, detectEqMutants <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
 <p>Equivalence detection runs <strong>before</strong> the test suites.
 Because an equivalent mutant is behaviorally identical to the original,

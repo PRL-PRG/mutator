@@ -104,7 +104,7 @@ single argument). A message gives their number per file.
 src <- tempfile(fileext = ".R")
 writeLines("add <- function(x, y) x + y", src)
 mutants <- mutate_file(src, out_dir = tempfile("mutations_"), max_mutants = 1)
-#> Generated 1 AST-based mutants for file189473d62a15.R
+#> Generated 1 AST-based mutants for file19884d5685fd.R
 length(mutants)
 #> [1] 1
 ```
