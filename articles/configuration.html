@@ -250,12 +250,20 @@ fail.</li>
 </ul>
 <p>Prefer <code>"fork"</code> where it is available: its mutants are
 isolated from each other.</p>
-<p>In both cases, the session also keeps the unmutated package loaded.
-When a mutant changes a single ordinary function, mutator then replaces
-just this function, which is faster than <code>load_all()</code>. It
-still loads the whole mutant when this could make a difference: if the
-package uses the function while it loads (even indirectly, or by
-mentioning its name in code outside functions), with
+<p>In both cases, the session also keeps the unmutated package loaded,
+and mutator only evaluates the top-level definition that a mutant
+changes, which is faster than <code>load_all()</code>:</p>
+<ul>
+<li>a function, and its aliases (<code>alias &lt;- name</code>), if
+nothing calls it while the package loads;</li>
+<li>with <code>"fork"</code>, an S4 method, or another assignment,
+e.g. of an R6 class or of a <code><a href="https://rdrr.io/r/base/eval.html" class="external-link">local()</a></code> block, together with
+the objects computed from it.</li>
+</ul>
+<p>It still loads the whole mutant when this could make a difference: if
+<code>.onLoad()</code> or code with other effects than an assignment
+uses the definition while the package loads, if the definition needs
+something the package only defines later, with
 <code>isolate = TRUE</code>, and, for <code>"reuse"</code>, if the
 package has native code or stores environments or closures, whose
 changes could not be undone.</p>

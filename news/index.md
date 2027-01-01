@@ -24,10 +24,12 @@
   such a session, on any platform. mutator cleans it up between mutants,
   restarts it regularly, and runs mutants again in a new R if earlier
   ones may have affected them.
-- With `session = "fork"` or `"reuse"`, a mutant that changes one
-  ordinary function is not loaded with `load_all()` if nothing uses that
-  function while the package loads: the session keeps the package loaded
-  and only replaces the function.
+- With `session = "fork"` or `"reuse"`, the session keeps the package
+  loaded. A mutant that changes one function is not loaded with
+  `load_all()` if nothing calls that function while the package loads:
+  only the function is replaced. With `"fork"`, this also applies to S4
+  methods and to other definitions, such as R6 classes, which are
+  evaluated again together with what is computed from them.
 - Coverage-guided selection no longer misses tests that reach a function
   only through other functions defined with it inside
   [`local()`](https://rdrr.io/r/base/eval.html), a list or an
