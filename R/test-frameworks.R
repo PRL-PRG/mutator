@@ -26,6 +26,8 @@
 #   needs_install            logical; TRUE if mutants must be installed, which
 #                            drives the install-template build in
 #                            prepare_package_test_context().
+#   session_packages         packages a fork server loads first (see fork-server.R);
+#                            NULL if the tests cannot run in a fork.
 
 test_framework_registry <- function() {
   list(
@@ -44,7 +46,8 @@ test_framework_registry <- function() {
           fail_fast = context$fail_fast,
           full_log = context$full_log,
           test_filter = test_filter,
-          next_stage = next_stage
+          next_stage = next_stage,
+          fork_pool = context$fork_pool
         )
       },
       supports_coverage_guided = TRUE,
@@ -52,7 +55,8 @@ test_framework_registry <- function() {
         build_coverage_test_map(pkg_dir, backend = backend, cran = cran)
       },
       filter_from_tokens = coverage_filter_regex,
-      needs_install = FALSE
+      needs_install = FALSE,
+      session_packages = c("testthat", "pkgload")
     ),
     # tinytest runs in-process like testthat: pkgload::load_all() then
     # tinytest::run_test_dir("inst/tinytest") in a callr subprocess (no install
@@ -71,7 +75,8 @@ test_framework_registry <- function() {
           cran = context$cran,
           full_log = context$full_log,
           test_filter = test_filter,
-          next_stage = next_stage
+          next_stage = next_stage,
+          fork_pool = context$fork_pool
         )
       },
       supports_coverage_guided = TRUE,
@@ -79,7 +84,8 @@ test_framework_registry <- function() {
         build_coverage_map_tinytest(pkg_dir, backend = backend, cran = cran)
       },
       filter_from_tokens = coverage_pattern_regex,
-      needs_install = FALSE
+      needs_install = FALSE,
+      session_packages = c("tinytest", "pkgload")
     ),
     # Install-based tinytest runner. Never auto-detected: it is reached only as a
     # fallback when the dev-mode tinytest runner (load_all) diverges from an

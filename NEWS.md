@@ -13,6 +13,9 @@
   time, instead of the timeout of the whole suite.
 - Test case prioritization and per-mutant timeouts also apply to the tinytest
   strategies, per test file.
+- New `session = "fork"` argument of `mutate_package()` to run each mutant in a
+  fork of an R session that has already loaded the package's dependencies,
+  instead of starting a new R each time. Not available on Windows.
 - Coverage-guided selection no longer misses tests that reach a function only
   through other functions defined with it inside `local()`, a list or an
   environment. Their mutants could be reported as survived although the full

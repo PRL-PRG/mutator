@@ -36,7 +36,8 @@ package_test_result <- function(passed, failure = NULL) {
 covr_available <- function() requireNamespace("covr", quietly = TRUE)
 
 prepare_package_test_context <- function(pkg_dir, strategy, cran, fail_fast,
-                                         full_log, coverage_guided) {
+                                         full_log, coverage_guided,
+                                         session = "new") {
   test_strategy <- resolve_package_test_strategy(pkg_dir, strategy)
   harness_args <- if (identical(test_strategy, "testthat")) {
     extract_harness_test_args(file.path(pkg_dir, "tests", "testthat.R"))
@@ -83,24 +84,32 @@ prepare_package_test_context <- function(pkg_dir, strategy, cran, fail_fast,
     coverage_guided = coverage_guided,
     template_lib = template$lib,
     template_pkg_name = template$pkg_name,
-    template_has_libs = template$has_libs
+    template_has_libs = template$has_libs,
+    fork_pool = resolve_fork_pool(session, framework, pkg_dir)
   )
 }
 
 cleanup_package_test_context <- function(context) {
+  if (!is.null(context$fork_pool)) {
+    close_fork_pool(context$fork_pool)
+  }
   if (!is.null(context$template_lib)) {
     unlink(context$template_lib, recursive = TRUE, force = TRUE)
   }
   invisible(NULL)
 }
 
-# `body` runs in a callr subprocess, loads the package and returns the number
-# of failing tests.
+# `body` runs in a callr subprocess, or in a fork with a `fork_pool`, loads the
+# package and returns the number of failing tests.
 start_dev_tests_job <- function(pkg_path, timeout_seconds, full_log, body, args,
-                                framework_label = "test") {
+                                framework_label = "test", fork_pool = NULL) {
   out_file <- tempfile("mutator_devtest_out_")
   proc <- tryCatch(
-    callr::r_bg(body, args = args, stdout = out_file, stderr = "2>&1"),
+    if (is.null(fork_pool)) {
+      callr::r_bg(body, args = args, stdout = out_file, stderr = "2>&1")
+    } else {
+      start_fork_process(fork_pool, body, args, out_file)
+    },
     error = function(e) e
   )
   if (inherits(proc, "error")) {
@@ -168,7 +177,7 @@ run_testthat_package_tests <- function(...) {
 # runs after the first stage passes; a failure makes test_dir() throw.
 start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
                                  cran, fail_fast, full_log, test_filter = NULL,
-                                 next_stage = NULL) {
+                                 next_stage = NULL, fork_pool = NULL) {
   effective_args <- harness_args
   if (!is.null(test_filter)) {
     effective_args$filter <- test_filter
@@ -243,7 +252,8 @@ start_testthat_tests <- function(pkg_path, timeout_seconds, harness_args,
       harness_args = effective_args,
       next_stage = next_stage
     ),
-    framework_label = "testthat"
+    framework_label = "testthat",
+    fork_pool = fork_pool
   )
 }
 
@@ -258,7 +268,8 @@ run_tinytest_package_tests <- function(...) {
 }
 
 start_tinytest_tests <- function(pkg_path, timeout_seconds, cran, full_log,
-                                 test_filter = NULL, next_stage = NULL) {
+                                 test_filter = NULL, next_stage = NULL,
+                                 fork_pool = NULL) {
   start_dev_tests_job(
     pkg_path = pkg_path,
     timeout_seconds = timeout_seconds,
@@ -302,7 +313,8 @@ start_tinytest_tests <- function(pkg_path, timeout_seconds, cran, full_log,
       test_filter = test_filter,
       next_filter = next_stage$test_filter
     ),
-    framework_label = "tinytest"
+    framework_label = "tinytest",
+    fork_pool = fork_pool
   )
 }
 
@@ -451,7 +463,8 @@ create_calibration_package <- function(worker, root, pkg_dir, source_file,
   )
 }
 
-# Returns list(timeout, scale): `timeout` is the global mutant timeout; `scale`,
+# Returns list(timeout, scale, passed): `passed` is whether calibration ran and all
+# its runs passed; `timeout` is the global mutant timeout; `scale`,
 # NULL with an explicit timeout, sizes per-mutant timeouts (see mutant_timeout()):
 # `contended` is the suite time under load and `floor` covers a run's fixed
 # cost (process start, load_all, helpers), measured in calibration as the time
@@ -462,6 +475,7 @@ determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
                                      multiplier = 1.5, floor_seconds = 20) {
   contended_seconds <- baseline_seconds
   fixed_seconds <- NA_real_
+  passed <- FALSE
   if (is.null(explicit_timeout) && workers > 1 && length(mutants) > 0) {
     calibration_packages <- rep(list(pkg_dir), workers)
     if (isTRUE(isolate) && length(source_files) > 0) {
@@ -486,6 +500,9 @@ determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
       ),
       error = function(e) NULL
     )
+    passed <- length(calibration) > 0L && all(vapply(calibration, function(result) {
+      is.list(result) && isTRUE(result$passed)
+    }, logical(1)))
     run_seconds <- function(field) {
       vapply(calibration, function(result) {
         value <- if (is.list(result)) result[[field]]
@@ -545,7 +562,7 @@ determine_mutant_timeout <- function(explicit_timeout, baseline_seconds,
       ))
     }
   }
-  list(timeout = timeout, scale = scale)
+  list(timeout = timeout, scale = scale, passed = passed)
 }
 
 # On mutator's own suite, a run took at most the fixed cost plus 1.3 times its

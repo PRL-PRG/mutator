@@ -105,7 +105,7 @@ test_that("an explicit mutant timeout bypasses calibration", {
     full_log = FALSE
   )
 
-  expect_identical(timeout, list(timeout = 12.5, scale = NULL))
+  expect_identical(timeout, list(timeout = 12.5, scale = NULL, passed = FALSE))
 })
 
 test_that("a derived mutant timeout respects the floor", {
@@ -145,6 +145,11 @@ test_that("calibration measures the fixed cost of a run for the mutant floor", {
   ))
   expect_equal(timeouts$timeout, 42)
   expect_equal(timeouts$scale, list(contended = 28, floor = 26))
+  expect_false(timeouts$passed)
+  passing <- list(passed = TRUE, elapsed = 20, test_seconds = 19)
+  failing <- list(passed = FALSE, elapsed = 20, test_seconds = 19)
+  expect_true(calibrate(list(passing, passing))$passed)
+  expect_false(calibrate(list(passing, failing))$passed)
 
   # A fast setup, or one that was not measured, still gets 20 seconds.
   fast <- list(elapsed = 20, test_seconds = 19)

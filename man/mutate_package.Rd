@@ -26,7 +26,8 @@ mutate_package(
   max_show = 50L,
   operators = NULL,
   changes = NULL,
-  changes_scope = c("lines", "functions")
+  changes_scope = c("lines", "functions"),
+  session = c("new", "fork")
 )
 }
 \arguments{
@@ -191,6 +192,16 @@ directory for \code{mutate_file()} and against \code{pkg_dir} for \code{mutate_p
 changed lines (\code{"lines"}, the default), or all those in the top-level
 expressions, typically function definitions, that the changes touch
 (\code{"functions"}). The latter also counts lines removed inside a function.}
+
+\item{session}{How the \code{testthat} and \code{tinytest} strategies start the R session
+that runs a mutant's tests. \code{"new"} (the default) starts a new R each time.
+\code{"fork"} is faster: each worker keeps an R session with the test framework
+and the package's dependencies loaded, and runs each mutant in a fork of it,
+so a mutant still cannot affect the next one. It is not available on
+Windows, nor for the strategies that install the package. mutator first
+checks that the unmutated package passes its tests in a fork, as some
+dependencies (e.g. those using threads or Java) do not support forking; if it
+does not, or if \code{"fork"} is not available, mutator warns and uses \code{"new"}.}
 }
 \value{
 An invisible list with four components, and two more, \code{changes}

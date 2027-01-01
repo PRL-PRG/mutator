@@ -472,6 +472,15 @@ mutate_file <- function(src_file, out_dir, max_mutants = NULL,
 #'   al., ISSRE 2015).
 #' @param confidence Confidence level for `target_margin` sizing and for the
 #'   Wilson confidence interval reported on a sampled mutation score. Default 0.95.
+#' @param session How the `testthat` and `tinytest` strategies start the R session
+#'   that runs a mutant's tests. `"new"` (the default) starts a new R each time.
+#'   `"fork"` is faster: each worker keeps an R session with the test framework
+#'   and the package's dependencies loaded, and runs each mutant in a fork of it,
+#'   so a mutant still cannot affect the next one. It is not available on
+#'   Windows, nor for the strategies that install the package. mutator first
+#'   checks that the unmutated package passes its tests in a fork, as some
+#'   dependencies (e.g. those using threads or Java) do not support forking; if it
+#'   does not, or if `"fork"` is not available, mutator warns and uses `"new"`.
 #' @param max_show Maximum number of surviving mutants to print to the console;
 #'   the remainder are summarised as "... and N more" but always remain in the
 #'   returned `package_mutants`. Use `Inf` to print every survivor. Default 50.
@@ -536,8 +545,10 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
                            coverage_backend = c("per_test", "per_file", "record_tests"),
                            target_margin = NULL, confidence = 0.95,
                            max_show = 50L, operators = NULL,
-                           changes = NULL, changes_scope = c("lines", "functions")) {
+                           changes = NULL, changes_scope = c("lines", "functions"),
+                           session = c("new", "fork")) {
   strategy <- match.arg(strategy)
+  session <- match.arg(session)
   changes_scope <- match.arg(changes_scope)
   operators <- resolve_operators(operators)
   # Number of surviving mutants to print to the console (the rest remain in the
@@ -621,7 +632,8 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
     cran = cran,
     fail_fast = fail_fast,
     full_log = isFullLog,
-    coverage_guided = coverage_guided
+    coverage_guided = coverage_guided,
+    session = session
   )
   on.exit(cleanup_package_test_context(test_context), add = TRUE)
   test_strategy <- test_context$strategy
@@ -687,19 +699,35 @@ mutate_package <- function(pkg_dir, cores = max(1, parallel::detectCores() - 2),
     equivalence_info
   )
 
-  timeouts <- determine_mutant_timeout(
-    explicit_timeout = timeout_seconds,
-    baseline_seconds = baseline_elapsed_seconds,
-    workers = workers_to_use,
-    mutants = mutants,
-    pkg_dir = pkg_dir,
-    source_files = r_files,
-    isolate = isolate,
-    test_context = test_context,
-    full_log = isFullLog,
-    multiplier = timeout_multiplier,
-    floor_seconds = timeout_floor_seconds
-  )
+  calibrate <- function() {
+    determine_mutant_timeout(
+      explicit_timeout = timeout_seconds,
+      baseline_seconds = baseline_elapsed_seconds,
+      workers = workers_to_use,
+      mutants = mutants,
+      pkg_dir = pkg_dir,
+      source_files = r_files,
+      isolate = isolate,
+      test_context = test_context,
+      full_log = isFullLog,
+      multiplier = timeout_multiplier,
+      floor_seconds = timeout_floor_seconds
+    )
+  }
+  timeouts <- calibrate()
+  # Calibration already ran the unmutated tests in forks, if it ran. Its parallel
+  # runs may also fail for other reasons, hence the check on a single run.
+  if (!is.null(test_context$fork_pool) && length(mutants) > 0L && !timeouts$passed &&
+    !fork_session_works(test_context, pkg_dir, timeouts$timeout)) {
+    warning(
+      "The tests of the unmutated package fail in a forked R session. ",
+      "Starting a new R session for each mutant instead.",
+      call. = FALSE
+    )
+    close_fork_pool(test_context$fork_pool)
+    test_context$fork_pool <- NULL
+    timeouts <- calibrate()
+  }
 
   execution <- execute_package_mutants(
     mutants = mutants,

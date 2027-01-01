@@ -82,7 +82,10 @@ wait_for_jobs <- function(jobs) {
   now <- as.numeric(Sys.time())
   until_deadline <- min(vapply(jobs, function(job) job$deadline - now, numeric(1)))
   wait_ms <- as.integer(1000 * max(0, min(until_deadline, 0.5)))
-  processx::poll(unname(lapply(jobs, function(job) job$proc)), wait_ms)
+  targets <- lapply(jobs, function(job) {
+    if (is.function(job$proc$poll_target)) job$proc$poll_target() else job$proc
+  })
+  processx::poll(unname(targets), wait_ms)
   invisible(NULL)
 }
 
