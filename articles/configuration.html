@@ -232,9 +232,8 @@ and the package’s dependencies:</p>
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, session <span class="op">=</span> <span class="st">"fork"</span><span class="op">)</span>  <span class="co"># Linux and macOS</span></span>
 <span><span class="fu"><a href="../reference/mutate_package.html">mutate_package</a></span><span class="op">(</span><span class="st">"path/to/pkg"</span>, session <span class="op">=</span> <span class="st">"reuse"</span><span class="op">)</span> <span class="co"># also Windows</span></span></code></pre></div>
 <p>With <code>"fork"</code>, the session forks for each mutant: the fork
-loads the mutant with <code>load_all()</code>, runs its tests and exits,
-which discards everything they changed. The session itself never loads
-the package nor runs a test.</p>
+loads the mutant, runs its tests and exits, which discards everything
+they changed. The session itself never runs a test.</p>
 <p>With <code>"reuse"</code>, the mutants run one after the other in the
 session itself. After each of them, mutator unloads the package and
 restores the options, environment variables, global variables, search
@@ -251,6 +250,15 @@ fail.</li>
 </ul>
 <p>Prefer <code>"fork"</code> where it is available: its mutants are
 isolated from each other.</p>
+<p>In both cases, the session also keeps the unmutated package loaded.
+When a mutant changes a single ordinary function, mutator then replaces
+just this function, which is faster than <code>load_all()</code>. It
+still loads the whole mutant when this could make a difference: if the
+package uses the function while it loads (even indirectly, or by
+mentioning its name in code outside functions), with
+<code>isolate = TRUE</code>, and, for <code>"reuse"</code>, if the
+package has native code or stores environments or closures, whose
+changes could not be undone.</p>
 <p>Some packages support neither. Forks can fail with dependencies that
 start threads or a Java virtual machine when they are loaded, and some
 test suites fail when they run twice in the same session. mutator checks

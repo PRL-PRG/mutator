@@ -192,9 +192,8 @@ mutate_package("path/to/pkg", session = "reuse") # also Windows
 ```
 
 With `"fork"`, the session forks for each mutant: the fork loads the
-mutant with `load_all()`, runs its tests and exits, which discards
-everything they changed. The session itself never loads the package nor
-runs a test.
+mutant, runs its tests and exits, which discards everything they
+changed. The session itself never runs a test.
 
 With `"reuse"`, the mutants run one after the other in the session
 itself. After each of them, mutator unloads the package and restores the
@@ -211,6 +210,15 @@ e.g. what tests change inside another package, so mutator also:
 
 Prefer `"fork"` where it is available: its mutants are isolated from
 each other.
+
+In both cases, the session also keeps the unmutated package loaded. When
+a mutant changes a single ordinary function, mutator then replaces just
+this function, which is faster than `load_all()`. It still loads the
+whole mutant when this could make a difference: if the package uses the
+function while it loads (even indirectly, or by mentioning its name in
+code outside functions), with `isolate = TRUE`, and, for `"reuse"`, if
+the package has native code or stores environments or closures, whose
+changes could not be undone.
 
 Some packages support neither. Forks can fail with dependencies that
 start threads or a Java virtual machine when they are loaded, and some
